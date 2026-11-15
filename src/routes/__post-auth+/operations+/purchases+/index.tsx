@@ -353,13 +353,25 @@ export default function PurchasesRoute() {
             exportValue: (row) => row.purchase_number || row.purchaseNumber,
             render: (row) => (
               <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => navigate(`/purchases/${row.id}`)}
-                  className="font-mono font-bold text-brand-900 hover:text-indigo-700 hover:underline text-xs cursor-pointer"
-                >
-                  {row.purchase_number || row.purchaseNumber}
-                </button>
+                {row.status === 'WAITING_PURCHASE' ? (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPurchaseForSummary(row)}
+                    className="font-mono font-bold text-brand-900 hover:text-indigo-700 hover:underline text-xs cursor-pointer"
+                    title="Buka Purchase Sorting & Summary List"
+                  >
+                    {row.purchase_number || row.purchaseNumber}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/purchases/${row.id}`)}
+                    className="font-mono font-bold text-brand-900 hover:text-indigo-700 hover:underline text-xs cursor-pointer"
+                    title="Buka Customer Allocation"
+                  >
+                    {row.purchase_number || row.purchaseNumber}
+                  </button>
+                )}
                 {(row.batch_number || row.batchNumber) && (
                   <span
                     className={
@@ -467,15 +479,18 @@ export default function PurchasesRoute() {
               >
                 <Layers size={15} />
               </button>
-              <button
-                type="button"
-                onClick={() => navigate(`/purchases/${row.id}`)}
-                className="inline-flex items-center justify-center h-8 w-8 min-w-[32px] rounded-xl border border-brand-200 bg-white text-brand-700 shadow-2xs hover:bg-brand-50 hover:text-brand-900 hover:border-brand-300 transition cursor-pointer"
-                title="Open Consolidated Event Purchase Checklist & Allocation Page"
-                aria-label="Open Consolidated Event Purchase Checklist & Allocation Page"
-              >
-                <Eye size={15} />
-              </button>
+              {/* Once sorted or updated, allows direct Details & Assignment inspection */}
+              {row.status !== 'WAITING_PURCHASE' && (
+                <button
+                  type="button"
+                  onClick={() => navigate(`/purchases/${row.id}`)}
+                  className="inline-flex items-center justify-center h-8 w-8 min-w-[32px] rounded-xl border border-brand-200 bg-white text-brand-700 shadow-2xs hover:bg-brand-50 hover:text-brand-900 hover:border-brand-300 transition cursor-pointer"
+                  title="Open Consolidated Event Purchase Checklist & Allocation Page"
+                  aria-label="Open Consolidated Event Purchase Checklist & Allocation Page"
+                >
+                  <Eye size={15} />
+                </button>
+              )}
             </div>
           );
         }}

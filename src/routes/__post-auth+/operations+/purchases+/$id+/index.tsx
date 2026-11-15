@@ -682,6 +682,7 @@ export default function PurchaseChecklistDetailRoute() {
   const purchaseNo = purchase.purchase_number || purchase.purchaseNumber || `PUR-${purchase.id}`;
   const batchNo = purchase.batch_number || purchase.batchNumber || 1;
   const unverifiedDpPcs = filterCounts.AWAITING_DP.pcs;
+  const isAwaitingPurchase = purchase.status === 'WAITING_PURCHASE' && !hasSortingLines;
 
   return (
     <div className="space-y-5 pb-20">
@@ -737,15 +738,17 @@ export default function PurchaseChecklistDetailRoute() {
               {showMetaPanel ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
             </button>
 
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={saving}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-cherry-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-cherry-700 transition cursor-pointer disabled:opacity-50"
-            >
-              <Save size={14} />
-              <span>{saving ? 'Menyimpan...' : 'Save & Execute Purchases'}</span>
-            </button>
+            {!isAwaitingPurchase && (
+              <button
+                type="button"
+                onClick={handleSave}
+                disabled={saving}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-cherry-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-cherry-700 transition cursor-pointer disabled:opacity-50"
+              >
+                <Save size={14} />
+                <span>{saving ? 'Menyimpan...' : 'Save & Execute Purchases'}</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -1121,7 +1124,7 @@ export default function PurchaseChecklistDetailRoute() {
         </button>
       </div>
 
-      {unverifiedDpPcs > 0 && (
+      {unverifiedDpPcs > 0 && !isAwaitingPurchase && (
         <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-800">
           <AlertCircle size={15} className="text-amber-600 shrink-0" />
           <span>
@@ -1130,8 +1133,34 @@ export default function PurchaseChecklistDetailRoute() {
         </div>
       )}
 
-      {/* Allocation Table Card */}
-      <div className="rounded-2xl border border-slate-200/90 bg-white shadow-xs overflow-hidden">
+      {isAwaitingPurchase ? (
+        /* Empty / Guidance state if purchase is still Awaiting Purchase */
+        <div className="rounded-3xl border border-indigo-200/80 bg-white p-8 sm:p-12 text-center shadow-xs space-y-4">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 border border-indigo-100">
+            <Layers size={30} />
+          </div>
+          <div className="max-w-md mx-auto space-y-2">
+            <h3 className="text-lg font-black text-brand-900">
+              Customer Allocation Belum Tersedia
+            </h3>
+            <p className="text-xs text-brand-500 leading-relaxed">
+              Batch pembelian ini masih berstatus <strong>Waiting to Purchase</strong>. Silakan buka <strong>Purchase Sorting & Summary List</strong> terlebih dahulu untuk merekap belanjaan fisik yang didapat (Real Got Qty), lalu klik <em>Apply & Proceed to Customer Assignment</em> untuk membuka alokasi per pelanggan.
+            </p>
+          </div>
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={() => setOpenSortingModal(true)}
+              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-indigo-700 transition cursor-pointer"
+            >
+              <Layers size={15} />
+              <span>Buka Purchase Sorting & Summary List</span>
+            </button>
+          </div>
+        </div>
+      ) : (
+        /* Allocation Table Card */
+        <div className="rounded-2xl border border-slate-200/90 bg-white shadow-xs overflow-hidden">
         {/* Table Toolbar with Search & Item Dropdown Filter */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4">
           <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[260px]">
@@ -1690,6 +1719,7 @@ export default function PurchaseChecklistDetailRoute() {
           </div>
         </div>
       </div>
+      )}
 
       {/* Purchase Sorting & Summary List Modal */}
       <PurchaseSummaryModal

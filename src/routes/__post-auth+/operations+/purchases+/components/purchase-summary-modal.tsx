@@ -9,6 +9,7 @@ import {
   CheckCircle,
   AlertTriangle,
   ArrowRight,
+  Loader2,
 } from 'lucide-react';
 import { exportToExcel } from '~/lib/excel';
 import { api } from '~/lib/api';
@@ -19,7 +20,7 @@ interface PurchaseSummaryModalProps {
   open: boolean;
   purchase: Purchase | null;
   onClose: () => void;
-  onProceedToAssignment?: (sortingLines: BulkSortingLine[]) => void;
+  onProceedToAssignment?: (sortingLines: BulkSortingLine[]) => Promise<void> | void;
 }
 
 export function PurchaseSummaryModal({
@@ -39,6 +40,7 @@ export function PurchaseSummaryModal({
   const [selectedProductFilter, setSelectedProductFilter] = useState<string>('ALL');
   const [sortingLines, setSortingLines] = useState<BulkSortingLine[]>([]);
   const [isAddingLine, setIsAddingLine] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [newSelectedProduct, setNewSelectedProduct] = useState<string>('');
   const [newVariant, setNewVariant] = useState('');
   const [newSize, setNewSize] = useState('');
@@ -559,7 +561,8 @@ export function PurchaseSummaryModal({
             <button
               type="button"
               onClick={onClose}
-              className="btn-secondary text-xs cursor-pointer"
+              disabled={isSubmitting}
+              className="btn-secondary text-xs cursor-pointer disabled:opacity-50"
             >
               Close
             </button>
@@ -567,14 +570,30 @@ export function PurchaseSummaryModal({
             {onProceedToAssignment && !isReadOnly && (
               <button
                 type="button"
-                onClick={() => {
-                  onProceedToAssignment(sortingLines);
-                  onClose();
+                disabled={isSubmitting}
+                onClick={async () => {
+                  try {
+                    setIsSubmitting(true);
+                    await onProceedToAssignment(sortingLines);
+                  } catch (err) {
+                    console.error('Proceed to assignment failed:', err);
+                  } finally {
+                    setIsSubmitting(false);
+                  }
                 }}
-                className="btn-primary text-xs cursor-pointer inline-flex items-center gap-1.5 !px-4"
+                className="btn-primary text-xs cursor-pointer inline-flex items-center gap-1.5 !px-4 disabled:opacity-50"
               >
-                <span>Apply & Proceed to Customer Assignment</span>
-                <ArrowRight size={14} />
+                {isSubmitting ? (
+                  <>
+                    <Loader2 size={14} className="animate-spin" />
+                    <span>Menyimpan & Menyiapkan Alokasi...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Apply & Proceed to Customer Assignment</span>
+                    <ArrowRight size={14} />
+                  </>
+                )}
               </button>
             )}
           </div>
