@@ -22,7 +22,7 @@ export async function loader(id: string | number) {
   };
 }
 
-export function useInvoiceDetail(id?: string) {
+export function useInvoiceDetail(id?: string, fromOrders?: boolean) {
   const navigate = useNavigate();
   const [invoice, setInvoice] = useState<any>(null);
   const [settings, setSettings] = useState<any>({});
@@ -34,10 +34,17 @@ export function useInvoiceDetail(id?: string) {
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [whatsappOpen, setWhatsappOpen] = useState(false);
   const [depositModalOpen, setDepositModalOpen] = useState(false);
+  const [manualRefundOpen, setManualRefundOpen] = useState(false);
+  const [processingRefund, setProcessingRefund] = useState<{
+    refund: any;
+    mode: 'method' | 'execute';
+  } | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteSaving, setDeleteSaving] = useState(false);
   const [verifyModalOpen, setVerifyModalOpen] = useState(false);
   const [verifyingPayment, setVerifyingPayment] = useState<any | null>(null);
+  const [isEditingItems, setIsEditingItems] = useState(false);
+  const [deletingItemId, setDeletingItemId] = useState<number | null>(null);
   const [toast, setToast] = useState<{
     message: string;
     type?: 'success' | 'error' | 'warning' | 'info';
@@ -260,11 +267,31 @@ export function useInvoiceDetail(id?: string) {
     });
   }, [invoice?.payments]);
 
+  async function deleteOrderItem(itemId: number, itemName?: string) {
+    if (!invoice) return;
+    setDeletingItemId(itemId);
+    try {
+      const res = await api.delete(`/order-items/${itemId}`);
+      const wasOrderDeleted = res.data?.orderDeleted;
+      setToast({
+        message: wasOrderDeleted
+          ? `Item "${itemName || itemId}" dihapus. Pesanan kosong juga otomatis dihapus & status invoice dikembalikan ke Issued.`
+          : `Item "${itemName || itemId}" berhasil dihapus dari pesanan & invoice. Status invoice dikembalikan ke Issued.`,
+        type: 'success',
+      });
+      await load();
+    } catch (caught) {
+      setToast({ message: errorMessage(caught), type: 'error' });
+    } finally {
+      setDeletingItemId(null);
+    }
+  }
+
   async function removeInvoice() {
     setDeleteSaving(true);
     try {
       await api.delete(`/invoices/${invoice.id}`);
-      navigate('/trash');
+      navigate(fromOrders ? '/orders' : '/invoices');
     } catch (caught) {
       setToast({ message: errorMessage(caught), type: 'error' });
       setDeleteOpen(false);
@@ -310,5 +337,9 @@ export function useInvoiceDetail(id?: string) {
     removeInvoice, verifyModalOpen, setVerifyModalOpen,
     verifyingPayment, openVerifyModal, closeVerifyModal,
     pendingPayments,
+    isEditingItems, setIsEditingItems,
+    deletingItemId, deleteOrderItem,
+    manualRefundOpen, setManualRefundOpen,
+    processingRefund, setProcessingRefund,
   };
 }

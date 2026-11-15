@@ -31,8 +31,9 @@ export function MobileInvoicePaper({
   const allOrderItems = (invoice.orders || []).flatMap((link: any) =>
     (link.order?.items || []).map((item: any) => ({
       ...item,
-      orderNumber: link.order?.orderNumber,
+      orderNumber: link.order?.orderNumber || link.order?.order_number,
       periodCode: link.order?.period?.code,
+      periodName: link.order?.period?.name || 'General Order',
     }))
   );
 

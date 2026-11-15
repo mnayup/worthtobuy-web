@@ -161,3 +161,44 @@ export function applyBundleToItems<T extends { quantity: number; variant?: strin
   }));
 }
 
+export interface ServiceFeeRule {
+  id: string;
+  label: string;
+  min: number;
+  max: number | null;
+  type: 'FIXED' | 'PERCENT';
+  value: number;
+  active?: boolean;
+}
+
+export const DEFAULT_SERVICE_FEE_RULES: ServiceFeeRule[] = [
+  { id: 'fee-01', label: '≤ Rp10.000', min: 0, max: 10_000, type: 'FIXED', value: 3_000, active: true },
+  { id: 'fee-02', label: 'Rp10.001 – Rp49.000', min: 10_001, max: 49_000, type: 'FIXED', value: 6_000, active: true },
+  { id: 'fee-03', label: 'Rp49.001 – Rp99.000', min: 49_001, max: 99_000, type: 'FIXED', value: 10_000, active: true },
+  { id: 'fee-04', label: 'Rp99.001 – Rp199.000', min: 99_001, max: 199_000, type: 'FIXED', value: 15_000, active: true },
+  { id: 'fee-05', label: 'Rp199.001 – Rp299.000', min: 199_001, max: 299_000, type: 'FIXED', value: 20_000, active: true },
+  { id: 'fee-06', label: 'Rp299.001 – Rp399.000', min: 299_001, max: 399_000, type: 'FIXED', value: 25_000, active: true },
+  { id: 'fee-07', label: 'Rp399.001 – Rp499.000', min: 399_001, max: 499_000, type: 'FIXED', value: 30_000, active: true },
+  { id: 'fee-08', label: 'Rp499.001 – Rp599.000', min: 499_001, max: 599_000, type: 'FIXED', value: 35_000, active: true },
+  { id: 'fee-09', label: 'Rp599.001 – Rp699.000', min: 599_001, max: 699_000, type: 'FIXED', value: 40_000, active: true },
+  { id: 'fee-10', label: '> Rp699.000', min: 699_001, max: null, type: 'PERCENT', value: 7, active: true },
+];
+
+export function calculateUnitServiceFee(unitPrice: number, rawRules?: any): number {
+  const safeAmount = Math.max(0, Number(unitPrice || 0));
+  const rules: ServiceFeeRule[] = Array.isArray(rawRules) && rawRules.length > 0
+    ? rawRules
+    : DEFAULT_SERVICE_FEE_RULES;
+  const activeRules = rules
+    .filter((r) => r.active !== false)
+    .sort((a, b) => Number(a.min || 0) - Number(b.min || 0));
+  const matched =
+    activeRules.find(
+      (r) => safeAmount >= Number(r.min || 0) && (r.max === null || r.max === undefined || safeAmount <= Number(r.max))
+    ) ||
+    activeRules[activeRules.length - 1] ||
+    DEFAULT_SERVICE_FEE_RULES[0];
+  const fee = matched.type === 'PERCENT' ? safeAmount * (Number(matched.value || 0) / 100) : Number(matched.value || 0);
+  return Math.round(fee);
+}
+

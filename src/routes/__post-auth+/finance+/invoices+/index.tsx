@@ -145,16 +145,16 @@ export default function InvoicesRoute() {
 
       <ConfirmDialog
         open={Boolean(deleting)}
-        title="Move invoice to Trash?"
-        message="This invoice will be moved to the Trash menu and can be restored at any time."
+        title="Delete Invoice?"
+        message="Invoice ini akan dihapus secara permanen (tidak masuk ke Trash) dan status seluruh pesanan di dalamnya akan dikembalikan (rollback) ke status NEW."
         onCancel={() => setDeleting(null)}
         onConfirm={removeInvoice}
         loading={savingDelete}
       />
       <ConfirmDialog
         open={bulkDeleteOpen}
-        title={`Move ${selectedInvoiceIds.length} invoices to Trash?`}
-        message="All selected invoices will be moved to the Trash menu and can be restored."
+        title={`Delete ${selectedInvoiceIds.length} Invoices?`}
+        message="Seluruh invoice yang dipilih akan dihapus secara permanen (tidak masuk ke Trash) dan status pesanan di dalamnya akan dikembalikan (rollback) ke status NEW."
         onCancel={() => setBulkDeleteOpen(false)}
         onConfirm={removeSelectedInvoices}
         loading={savingDelete}

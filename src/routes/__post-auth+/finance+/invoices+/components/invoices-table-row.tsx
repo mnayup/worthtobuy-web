@@ -49,6 +49,22 @@ export function InvoicesTableRow({
     invoice.billing_model === 'DP' ||
     Number(invoice.dpAmount ?? invoice.dp_amount ?? 0) > 0;
 
+  const hasPendingPayment = (invoice.payments || []).some(
+    (p: any) => !p.deleted_at && p.status === 'PENDING'
+  );
+  const hasPendingRefund = (invoice.refunds || []).some(
+    (r: any) =>
+      !r.deleted_at &&
+      ['REQUESTED', 'ON_PROCESS', 'APPROVED'].includes(r.status)
+  );
+  const canDeleteThisInvoice =
+    paidAmount <= 0 && !hasPendingPayment && !hasPendingRefund;
+  const cannotDeleteReason = hasPendingPayment
+    ? 'Tidak dapat menghapus invoice karena masih ada pembayaran berstatus PENDING (belum diverifikasi)'
+    : paidAmount > 0
+      ? 'Hanya invoice dengan Paid Rp 0 yang dapat dihapus (lakukan Manual Refund terlebih dahulu)'
+      : 'Tidak dapat menghapus invoice karena masih ada proses refund yang belum selesai';
+
   return (
     <tr
       className={clsx(
@@ -62,13 +78,19 @@ export function InvoicesTableRow({
         <td className="w-12 px-4 py-3.5 text-center">
           <input
             type="checkbox"
-            className={
-              'h-4 w-4 cursor-pointer rounded border-brand-300 ' +
-              'accent-cherry-500 transition focus:ring-2 focus:ring-cherry-400'
+            disabled={!canDeleteThisInvoice}
+            title={
+              canDeleteThisInvoice
+                ? `Select invoice ${invNum}`
+                : cannotDeleteReason
             }
+            className={clsx(
+              'h-4 w-4 rounded border-brand-300 accent-cherry-500 transition focus:ring-2 focus:ring-cherry-400',
+              canDeleteThisInvoice ? 'cursor-pointer' : 'cursor-not-allowed opacity-35'
+            )}
             aria-label={`Select invoice ${invNum}`}
             checked={isSelected}
-            onChange={(e) => onToggle(e.target.checked)}
+            onChange={(e) => canDeleteThisInvoice && onToggle(e.target.checked)}
           />
         </td>
       )}
@@ -171,12 +193,19 @@ export function InvoicesTableRow({
           </button>
           {onDelete && (
             <button
-              onClick={onDelete}
-              className={
-                'rounded-xl p-2 text-rose-500 transition ' +
-                'hover:bg-rose-50 hover:text-rose-700'
+              onClick={canDeleteThisInvoice ? onDelete : undefined}
+              disabled={!canDeleteThisInvoice}
+              className={clsx(
+                'rounded-xl p-2 transition',
+                canDeleteThisInvoice
+                  ? 'text-rose-500 hover:bg-rose-50 hover:text-rose-700'
+                  : 'text-rose-300 cursor-not-allowed opacity-50'
+              )}
+              title={
+                canDeleteThisInvoice
+                  ? 'Delete Invoice'
+                  : cannotDeleteReason
               }
-              title="Move to Trash"
             >
               <Trash2 size={16} />
             </button>

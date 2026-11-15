@@ -254,7 +254,7 @@ export function InvoicesFilterBar({
               {selectedCount} invoices selected
             </p>
             <p className="text-xs font-semibold text-cherry-600">
-              Selected invoices can be moved to Trash together.
+              Selected unpaid invoices will be deleted and their orders rolled back to NEW.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -265,7 +265,7 @@ export function InvoicesFilterBar({
               className="btn bg-rose-600 text-white hover:bg-rose-700 shadow-sm"
               onClick={onOpenBulkDelete}
             >
-              <Trash2 size={15} /> Move to Trash
+              <Trash2 size={15} /> Delete Invoice
             </button>
           </div>
         </div>

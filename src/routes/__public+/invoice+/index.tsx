@@ -95,6 +95,27 @@ export default function PublicInvoiceViewRoute() {
         </div>
       </div>
 
+      {d.error && d.invoice && (
+        <div
+          className={
+            'rounded-2xl border border-cherry-300 bg-cherry-50/90 p-4 ' +
+            'text-xs font-bold text-cherry-900 flex items-center justify-between gap-2.5 shadow-sm'
+          }
+        >
+          <div className="flex items-center gap-2.5">
+            <AlertCircle size={18} className="text-cherry-700 shrink-0" />
+            <span>{d.error}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => d.loadInvoice()}
+            className="rounded-lg bg-cherry-600 px-3 py-1 text-white text-[11px] font-black hover:bg-cherry-700 shrink-0"
+          >
+            Refresh Invoice
+          </button>
+        </div>
+      )}
+
       {d.successMsg && (
         <div
           className={
@@ -118,10 +139,18 @@ export default function PublicInvoiceViewRoute() {
       />
 
       {/* 2. Orders & Items Breakdown */}
-      <PublicInvoiceOrdersTable orders={d.invoice?.orders || []} />
+      <PublicInvoiceOrdersTable
+        orders={d.invoice?.orders || []}
+        bankSettings={d.bankSettings}
+      />
 
-      {/* 3. Financial Summary & Bank Details Side-by-Side on Desktop */}
+      {/* 3. Bank Transfer Account (Left) & Financial Summary (Right) Side-by-Side on Desktop */}
       <div className="grid gap-6 md:grid-cols-2">
+        <PublicInvoiceBankTransferCard
+          bankSettings={d.bankSettings}
+          invoiceNumber={d.invoice?.invoice_number || d.invoice?.invoiceNumber || ''}
+        />
+
         <PublicInvoiceFinancialCard
           invoice={d.invoice}
           currentStage={d.currentStage}
@@ -130,11 +159,6 @@ export default function PublicInvoiceViewRoute() {
           outstandingAmount={d.outstandingAmount}
           dpAmount={d.dpAmount}
           dpPercent={d.dpPercentValue}
-        />
-
-        <PublicInvoiceBankTransferCard
-          bankSettings={d.bankSettings}
-          invoiceNumber={d.invoice?.invoice_number || d.invoice?.invoiceNumber || ''}
         />
       </div>
 

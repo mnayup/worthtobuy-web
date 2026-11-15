@@ -157,11 +157,48 @@ export function InvoiceDetailActions({
           <Printer size={16} /> Print {printFormat === 'A4' ? 'A4 (PDF)' : 'Mobile Receipt (PDF)'}
         </button>
 
-        {hasPermission('invoices', 'delete') && (
-          <button onClick={onOpenDelete} className="btn bg-rose-600 text-white hover:bg-rose-700">
-            <Trash2 size={16} /> Move to Trash
-          </button>
-        )}
+        {hasPermission('invoices', 'delete') && (() => {
+          const paidAmount = Number(invoice?.paidAmount ?? invoice?.paid_amount ?? 0);
+          const pendingPaymentsCount = (invoice?.payments || []).filter(
+            (p: any) => !p.deleted_at && p.status === 'PENDING'
+          ).length;
+          const pendingRefundsCount = (invoice?.refunds || []).filter(
+            (r: any) =>
+              !r.deleted_at &&
+              ['REQUESTED', 'ON_PROCESS', 'APPROVED'].includes(r.status)
+          ).length;
+          const canDelete =
+            paidAmount <= 0 &&
+            pendingPaymentsCount === 0 &&
+            pendingRefundsCount === 0;
+
+          let disableReason =
+            'Hapus invoice secara permanen dan kembalikan status pesanan ke NEW';
+          if (pendingPaymentsCount > 0) {
+            disableReason = `Tidak dapat menghapus invoice karena terdapat ${pendingPaymentsCount} bukti pembayaran berstatus PENDING (belum diverifikasi). Silakan Check & Verify atau Reject terlebih dahulu.`;
+          } else if (paidAmount > 0) {
+            disableReason = `Tidak dapat menghapus invoice yang memiliki pembayaran (${money(paidAmount)}). Lakukan Manual Refund pada tabel Refund History terlebih dahulu hingga Paid menjadi Rp 0.`;
+          } else if (pendingRefundsCount > 0) {
+            disableReason = `Tidak dapat menghapus invoice karena masih ada ${pendingRefundsCount} proses refund yang belum selesai (PAID).`;
+          }
+
+          return (
+            <button
+              type="button"
+              onClick={canDelete ? onOpenDelete : undefined}
+              disabled={!canDelete}
+              title={disableReason}
+              className={clsx(
+                'btn transition',
+                canDelete
+                  ? 'bg-rose-600 text-white hover:bg-rose-700'
+                  : 'bg-rose-100 text-rose-400 border border-rose-200 cursor-not-allowed opacity-75'
+              )}
+            >
+              <Trash2 size={16} /> Delete Invoice
+            </button>
+          );
+        })()}
       </div>
     </div>
   );

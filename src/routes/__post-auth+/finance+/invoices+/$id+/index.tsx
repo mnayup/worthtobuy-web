@@ -19,6 +19,12 @@ import { InvoiceHistoryTables } from './components/InvoiceHistoryTables';
 import {
   InvoicePaymentVerificationModal,
 } from './components/InvoicePaymentVerificationModal';
+import {
+  InvoiceManualRefundModal,
+} from './components/InvoiceManualRefundModal';
+import {
+  ProcessRefundModal,
+} from '~/routes/__post-auth+/finance+/refunds+/components/process-refund-modal';
 import { useInvoiceDetail, loader } from './hooks/use-invoice-detail';
 
 export { loader };
@@ -30,7 +36,7 @@ export default function InvoiceDetailRoute() {
   const fromOrders = searchParams.get('from') === 'orders';
   const { user } = useAuth();
 
-  const d = useInvoiceDetail(id);
+  const d = useInvoiceDetail(id, fromOrders);
 
   if (d.loading) {
     return (
@@ -182,6 +188,14 @@ export default function InvoiceDetailRoute() {
           outstandingAmount={d.outstandingAmount}
           dpAmount={d.dpAmount}
           paymentsChronological={d.paymentsChronological}
+          canEditItems={
+            d.paidAmount <= 0 &&
+            ['ISSUED', 'CUSTOMER_CHECKED', 'DRAFT'].includes(d.invoice.status)
+          }
+          isEditingItems={d.isEditingItems}
+          onToggleEditItems={() => d.setIsEditingItems(!d.isEditingItems)}
+          deletingItemId={d.deletingItemId}
+          onDeleteItem={d.deleteOrderItem}
         />
       ) : (
         <MobileInvoicePaper
@@ -206,6 +220,44 @@ export default function InvoiceDetailRoute() {
         refundSortDir={d.refundSortDir}
         onSortRefund={d.handleSortRefund}
         onVerifyPayment={d.openVerifyModal}
+        paidAmount={d.paidAmount}
+        onOpenManualRefund={() => d.setManualRefundOpen(true)}
+        onProcessRefund={(refund) =>
+          d.setProcessingRefund({
+            refund,
+            mode: refund.status === 'ON_PROCESS' ? 'execute' : 'method',
+          })
+        }
+      />
+
+      <InvoiceManualRefundModal
+        open={d.manualRefundOpen}
+        invoice={d.invoice}
+        paidAmount={d.paidAmount}
+        onClose={() => d.setManualRefundOpen(false)}
+        onSaved={() => {
+          d.setToast({
+            message:
+              'Manual refund berhasil diproses. Pembayaran invoice telah disesuaikan.',
+            type: 'success',
+          });
+          d.load();
+        }}
+      />
+
+      <ProcessRefundModal
+        open={Boolean(d.processingRefund)}
+        refund={d.processingRefund?.refund || null}
+        mode={d.processingRefund?.mode || 'method'}
+        onClose={() => d.setProcessingRefund(null)}
+        onSuccess={() => {
+          d.setProcessingRefund(null);
+          d.setToast({
+            message: 'Status refund berhasil diperbarui.',
+            type: 'success',
+          });
+          d.load();
+        }}
       />
 
       <InvoicePaymentVerificationModal
@@ -265,8 +317,8 @@ export default function InvoiceDetailRoute() {
       />
       <ConfirmDialog
         open={d.deleteOpen}
-        title="Move invoice to Trash?"
-        message="The invoice and payment records will be safely archived in the Trash."
+        title="Delete Invoice?"
+        message="Invoice ini akan dihapus secara permanen (tidak masuk ke Trash) dan status seluruh pesanan di dalamnya akan dikembalikan (rollback) ke status NEW."
         onCancel={() => d.setDeleteOpen(false)}
         onConfirm={d.removeInvoice}
         loading={d.deleteSaving}

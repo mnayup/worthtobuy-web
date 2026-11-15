@@ -198,7 +198,7 @@ export function InvoiceA4StageBanner({
           {money(totalBill)}
         </p>
         <p className="text-[10px] font-bold text-brand-600">
-          Due: {date(invoice.dueDate)}
+          Due: {date(invoice.due_date || invoice.dueDate)}
         </p>
       </div>
     </div>

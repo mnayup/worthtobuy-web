@@ -146,7 +146,7 @@ export function useInvoicesList() {
       await api.delete(`/invoices/${deleting.id}`);
       setDeleting(null);
       setToast({
-        message: 'Invoice moved to Trash and can be restored.',
+        message: 'Invoice berhasil dihapus dan status pesanan telah dikembalikan ke NEW.',
         type: 'success',
         title: 'Invoice Deleted',
       });
@@ -176,10 +176,10 @@ export function useInvoicesList() {
       setSelectedInvoiceIds([]);
       setToast({
         message: failed
-          ? `${succeeded} invoices moved to Trash, but ${failed} failed.`
-          : `${succeeded} invoices moved to Trash successfully.`,
+          ? `${succeeded} invoice berhasil dihapus (pesanan rollback ke NEW), namun ${failed} gagal dihapus (pastikan Paid Rp 0).`
+          : `${succeeded} invoice berhasil dihapus dan status pesanan telah dikembalikan ke NEW.`,
         type: failed ? 'warning' : 'success',
-        title: failed ? 'Partial Delete Warning' : 'Invoices Moved to Trash',
+        title: failed ? 'Partial Delete Warning' : 'Invoices Deleted',
       });
       await load();
     } catch (caught) {
@@ -194,21 +194,37 @@ export function useInvoicesList() {
   }
 
   const canDeleteInvoices = hasPermission('invoices', 'delete');
+  const deletableInvoices = useMemo(
+    () =>
+      sortedInvoices.filter((inv: any) => {
+        const paid = Number(inv.paidAmount ?? inv.paid_amount ?? 0);
+        const hasPendingPayment = (inv.payments || []).some(
+          (p: any) => !p.deleted_at && p.status === 'PENDING'
+        );
+        const hasPendingRefund = (inv.refunds || []).some(
+          (r: any) =>
+            !r.deleted_at &&
+            ['REQUESTED', 'ON_PROCESS', 'APPROVED'].includes(r.status)
+        );
+        return paid <= 0 && !hasPendingPayment && !hasPendingRefund;
+      }),
+    [sortedInvoices]
+  );
   const allInvoicesSelected =
     canDeleteInvoices &&
-    sortedInvoices.length > 0 &&
-    sortedInvoices.every((invoice) =>
+    deletableInvoices.length > 0 &&
+    deletableInvoices.every((invoice) =>
       selectedInvoiceIds.includes(invoice.id)
     );
   const someInvoicesSelected =
     canDeleteInvoices &&
-    sortedInvoices.some((invoice) =>
+    deletableInvoices.some((invoice) =>
       selectedInvoiceIds.includes(invoice.id)
     );
 
   function toggleAllInvoices(checked: boolean) {
     setSelectedInvoiceIds(
-      checked ? sortedInvoices.map((invoice) => invoice.id) : []
+      checked ? deletableInvoices.map((invoice) => invoice.id) : []
     );
   }
 

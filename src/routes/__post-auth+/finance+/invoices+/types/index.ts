@@ -67,4 +67,4 @@ export interface Invoice {
 
 export type StageMode = 'DP' | 'SETTLEMENT' | 'PAID' | 'FULL' | 'REKAP';
 export const paymentMethods = ['Transfer Bank', 'Tunai', 'QRIS', 'E-Wallet', 'CO Shopee'];
-export const invoiceStatuses = ['ISSUED', 'PARTIAL', 'PAID', 'REFUND_DUE', 'CANCELLED'];
+export const invoiceStatuses = ['ISSUED', 'CUSTOMER_CHECKED', 'PARTIAL', 'PAID', 'REFUND_DUE', 'CANCELLED'];

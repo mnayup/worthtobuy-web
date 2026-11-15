@@ -37,7 +37,7 @@ export function InvoiceStepperStages({
         }
       >
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <span
               className={
                 'rounded-lg bg-cherry-50 px-2.5 py-1 text-[11px] font-black uppercase ' +
@@ -51,6 +51,16 @@ export function InvoiceStepperStages({
                 ? `Pre-Order Scheme (DP ${invoice.dpPercent || 50}%)`
                 : 'Full Payment Scheme (100%)'}
             </span>
+            {invoice.status === 'CUSTOMER_CHECKED' && (
+              <span className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-[11px] font-black text-indigo-700">
+                ✓ Customer Checked (Sudah Dibuka Customer)
+              </span>
+            )}
+            {invoice.status === 'ISSUED' && (
+              <span className="inline-flex items-center gap-1 rounded-lg bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-[11px] font-bold text-blue-700">
+                ● Issued (Menunggu Cek Customer)
+              </span>
+            )}
           </div>
           <p className="mt-1 text-xs text-brand-500">
             The billing process runs sequentially according to the customer payment lifecycle.

@@ -15,6 +15,11 @@ interface InvoiceA4PaperProps {
   outstandingAmount: number;
   dpAmount: number;
   paymentsChronological: any[];
+  canEditItems?: boolean;
+  isEditingItems?: boolean;
+  onToggleEditItems?: () => void;
+  deletingItemId?: number | null;
+  onDeleteItem?: (itemId: number, itemName?: string) => Promise<void>;
 }
 
 export function InvoiceA4Paper({
@@ -26,6 +31,11 @@ export function InvoiceA4Paper({
   outstandingAmount,
   dpAmount,
   paymentsChronological,
+  canEditItems,
+  isEditingItems,
+  onToggleEditItems,
+  deletingItemId,
+  onDeleteItem,
 }: InvoiceA4PaperProps) {
   const brand = settings.brand || {};
   const invoiceSettings = settings.invoice || {};
@@ -54,7 +64,15 @@ export function InvoiceA4Paper({
           dpAmount={dpAmount}
         />
 
-        <InvoiceA4OrdersTable orders={invoice.orders || []} />
+        <InvoiceA4OrdersTable
+          orders={invoice.orders || []}
+          settings={settings}
+          canEdit={canEditItems}
+          isEditing={isEditingItems}
+          onToggleEdit={onToggleEditItems}
+          deletingItemId={deletingItemId}
+          onDeleteItem={onDeleteItem}
+        />
 
         <InvoiceA4FinancialBox
           invoice={invoice}
@@ -67,7 +85,7 @@ export function InvoiceA4Paper({
         />
 
         <InvoiceA4PaymentHistory
-          invoiceNumber={invoice.invoiceNumber}
+          invoiceNumber={invoice.invoice_number || invoice.invoiceNumber}
           paymentsChronological={paymentsChronological}
         />
       </div>

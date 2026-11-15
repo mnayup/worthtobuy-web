@@ -22,26 +22,41 @@ export function InvoiceA4FinancialBox({
   outstandingAmount,
   dpAmount,
 }: InvoiceA4FinancialBoxProps) {
+  const isOrderUnavailable = (ord: any) =>
+    ord?.status === 'UNAVAILABLE' ||
+    (Array.isArray(ord?.items) &&
+      ord.items.length > 0 &&
+      ord.items.every(
+        (it: any) => (it.fulfillment_status || it.fulfillmentStatus) === 'UNAVAILABLE'
+      ));
+
   const totalServiceFee = (invoice.orders || []).reduce(
-    (acc: number, link: any) =>
-      acc + Number(link.order?.service_fee ?? link.order?.serviceFee ?? 0),
+    (acc: number, link: any) => {
+      if (isOrderUnavailable(link.order)) return acc;
+      return acc + Number(link.order?.service_fee ?? link.order?.serviceFee ?? 0);
+    },
     0
   );
   const totalShipping = (invoice.orders || []).reduce(
-    (acc: number, link: any) =>
-      acc +
-      Number(
-        link.order?.customer_shipping ??
-          link.order?.customerShipping ??
-          link.order?.local_shipping ??
-          link.order?.localShipping ??
-          0
-      ),
+    (acc: number, link: any) => {
+      if (isOrderUnavailable(link.order)) return acc;
+      return (
+        acc +
+        Number(
+          link.order?.customer_shipping ??
+            link.order?.customerShipping ??
+            link.order?.local_shipping ??
+            link.order?.localShipping ??
+            0
+        )
+      );
+    },
     0
   );
   // Aggregate all additional fees across orders
   const allAdditionalFees: Array<{ name: string; amount: number }> = [];
   (invoice.orders || []).forEach((link: any) => {
+    if (isOrderUnavailable(link.order)) return;
     const raw = link.order?.additional_fees ?? link.order?.additionalFees;
     if (Array.isArray(raw)) {
       raw.forEach((f: any) => {

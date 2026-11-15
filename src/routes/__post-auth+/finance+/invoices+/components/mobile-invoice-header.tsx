@@ -62,10 +62,10 @@ export function MobileInvoiceHeader({
           </div>
 
           <p className="mt-1 font-mono text-xs font-black text-brand-200 tracking-wide">
-            {invoice.invoiceNumber}
+            {invoice.invoice_number || invoice.invoiceNumber}
           </p>
           <p className="text-[10px] font-medium text-brand-300">
-            Date: {dateTime(invoice.invoiceDate || invoice.createdAt)}
+            Date: {dateTime(invoice.invoice_date || invoice.invoiceDate || invoice.createdAt)}
           </p>
         </div>
 
@@ -180,7 +180,7 @@ export function MobileInvoiceHeader({
                 {money(totalBill)}
               </p>
               <p className="mt-1 text-[10px] font-bold text-brand-700">
-                Due date: {date(invoice.dueDate)}
+                Due date: {date(invoice.due_date || invoice.dueDate)}
               </p>
               <div
                 className={

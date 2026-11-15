@@ -68,10 +68,10 @@ export function InvoiceA4Header({
               {stageTitle}
             </p>
             <p className="font-mono text-xl font-black text-brand-950 tracking-tight mt-0.5">
-              {invoice.invoiceNumber}
+              {invoice.invoice_number || invoice.invoiceNumber}
             </p>
             <p className="text-[11px] font-semibold text-brand-600 mt-0.5">
-              Issued: {date(invoice.invoiceDate)} • Due: {date(invoice.dueDate)}
+              Issued: {date(invoice.invoice_date || invoice.invoiceDate)} • Due: {date(invoice.due_date || invoice.dueDate)}
             </p>
             <div className="mt-1.5">
               {activeDisplayMode === 'DP' ? (
