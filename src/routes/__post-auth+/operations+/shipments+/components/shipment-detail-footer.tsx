@@ -1,13 +1,16 @@
 import React from 'react';
-import { PackageCheck, Truck, CheckCircle2, Clock, Split } from 'lucide-react';
+import { PackageCheck, Truck, CheckCircle2, Clock, Split, ShieldCheck, Loader2 } from 'lucide-react';
 import { getShipmentOrders, type Shipment } from '../types';
 
 interface ShipmentDetailFooterProps {
   currentStatus: string;
   packingLoading: boolean;
+  verifyingPayment?: boolean;
+  canVerifyFullPayment?: boolean;
   fullyPaid: boolean;
   shipment: Shipment;
   onClose: () => void;
+  onVerifyPayment?: () => void;
   onOpenPack?: (shipment: Shipment) => void;
   onOpenSetTracking?: (shipment: Shipment) => void;
   onOpenConfirmDelivered?: (shipment: Shipment) => void;
@@ -17,9 +20,12 @@ interface ShipmentDetailFooterProps {
 export function ShipmentDetailFooter({
   currentStatus,
   packingLoading,
+  verifyingPayment = false,
+  canVerifyFullPayment = false,
   fullyPaid,
   shipment,
   onClose,
+  onVerifyPayment,
   onOpenPack,
   onOpenSetTracking,
   onOpenConfirmDelivered,
@@ -42,41 +48,88 @@ export function ShipmentDetailFooter({
         Close
       </button>
 
-      <div className="flex items-center gap-2">
-        {/* Split shipment option for merged multi-order shipments */}
+      <div className="flex flex-wrap items-center gap-2">
+        {/* Split shipment option for merged multi-order shipments (locked if not verified full payment) */}
         {!['DELIVERED', 'COMPLETED'].includes(currentStatus) && isMultiOrder && onOpenSplit && (
           <button
             type="button"
+            disabled={!fullyPaid}
             onClick={() => {
+              if (!fullyPaid) return;
               onClose();
               onOpenSplit(shipment);
             }}
-            className="btn-secondary !border-amber-300 !bg-amber-50 !text-amber-800 hover:!bg-amber-100 !py-2.5 !px-3.5 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-            title="Split merged orders into separate shipments"
+            className={
+              'btn-secondary !py-2.5 !px-3.5 text-xs font-bold flex items-center gap-1.5 ' +
+              (fullyPaid
+                ? '!border-amber-300 !bg-amber-50 !text-amber-800 hover:!bg-amber-100 cursor-pointer'
+                : '!border-slate-200 !bg-slate-100 !text-slate-400 opacity-60 cursor-not-allowed')
+            }
+            title={
+              fullyPaid
+                ? 'Split merged orders into separate shipments'
+                : 'Split Shipment tidak dapat diakses sebelum pembayaran Full Payment terverifikasi'
+            }
           >
-            <Split size={15} className="text-amber-600" />
+            <Split size={15} className={fullyPaid ? 'text-amber-600' : 'text-slate-400'} />
             <span>Split Shipment</span>
           </button>
         )}
 
-        {/* If WAITING_PACKING: Cannot set resi before pack! Only show Pack */}
-        {currentStatus === 'WAITING_PACKING' && (
+        {/* Step 1: Verify Full Payment on Shipment */}
+        {(currentStatus === 'WAITING_VERIFICATION' || (!fullyPaid && canVerifyFullPayment)) &&
+          onVerifyPayment && (
+            <button
+              type="button"
+              onClick={onVerifyPayment}
+              disabled={verifyingPayment || !canVerifyFullPayment}
+              className={
+                'btn-primary !bg-purple-600 hover:!bg-purple-700 !py-2.5 !px-5 ' +
+                'text-xs font-bold flex items-center gap-1.5 shadow-md shadow-purple-600/25 ' +
+                (verifyingPayment || !canVerifyFullPayment
+                  ? 'opacity-50 cursor-not-allowed'
+                  : 'cursor-pointer')
+              }
+              title={
+                canVerifyFullPayment
+                  ? 'Verifikasi Full Payment agar pesanan dapat lanjut ke tahap Packing'
+                  : 'Total bukti bayar belum mencukupi tagihan penuh (Full Payment)'
+              }
+            >
+              {verifyingPayment ? (
+                <>
+                  <Loader2 size={15} className="animate-spin" />
+                  <span>Memverifikasi...</span>
+                </>
+              ) : (
+                <>
+                  <ShieldCheck size={16} />
+                  <span>Verifikasi Full Payment</span>
+                </>
+              )}
+            </button>
+          )}
+
+        {/* Step 2: WAITING_PACKING (or locked while WAITING_VERIFICATION) */}
+        {(currentStatus === 'WAITING_PACKING' || currentStatus === 'WAITING_VERIFICATION') && (
           <button
             type="button"
             onClick={() => {
-              if (!fullyPaid) return;
+              if (!fullyPaid || currentStatus === 'WAITING_VERIFICATION') return;
               onClose();
               onOpenPack?.(shipment);
             }}
-            disabled={packingLoading || !fullyPaid}
+            disabled={packingLoading || !fullyPaid || currentStatus === 'WAITING_VERIFICATION'}
             className={
               'btn-primary !bg-amber-600 hover:!bg-amber-700 !py-2.5 !px-5 ' +
               'text-xs font-bold flex items-center gap-1.5 shadow-md shadow-amber-600/25 ' +
-              (!fullyPaid ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer')
+              (!fullyPaid || currentStatus === 'WAITING_VERIFICATION'
+                ? 'opacity-50 cursor-not-allowed'
+                : 'cursor-pointer')
             }
             title={
-              !fullyPaid
-                ? 'Cannot pack: Order must be Full Payment first'
+              !fullyPaid || currentStatus === 'WAITING_VERIFICATION'
+                ? 'Tahap Packing terkunci: Verifikasi Full Payment terlebih dahulu'
                 : 'Mulai proses packing & cetak label'
             }
           >

@@ -118,8 +118,15 @@ export default function ShipmentsRoute() {
         canDelete={false}
         selectable={true}
         canSelectRow={(row: Shipment, selectedRows: Shipment[] = []) => {
-          // Merging is only allowed if shipment is not yet packed (WAITING_PACKING and not packed_at)
-          if (row.status !== 'WAITING_PACKING' || Boolean(row.packed_at || row.packedAt)) {
+          const nonMergeable = [
+            'HANDED_TO_COURIER',
+            'IN_TRANSIT',
+            'DELIVERED',
+            'COMPLETED',
+            'FAILED',
+            'RETURNED',
+          ];
+          if (nonMergeable.includes(row.status)) {
             return false;
           }
           // If rows are already selected, can only select shipments for the SAME customer!
@@ -131,8 +138,16 @@ export default function ShipmentsRoute() {
           return true;
         }}
         getSelectDisabledReason={(row: Shipment, selectedRows: Shipment[] = []) => {
-          if (row.status !== 'WAITING_PACKING' || Boolean(row.packed_at || row.packedAt)) {
-            return 'Merging is only possible if shipment is not yet packed (Waiting Packing status).';
+          const nonMergeable = [
+            'HANDED_TO_COURIER',
+            'IN_TRANSIT',
+            'DELIVERED',
+            'COMPLETED',
+            'FAILED',
+            'RETURNED',
+          ];
+          if (nonMergeable.includes(row.status)) {
+            return 'Cannot merge shipments that have already been shipped or delivered.';
           }
           if (selectedRows && selectedRows.length > 0) {
             const activeCustomerId = selectedRows[0]?.customer_id ?? selectedRows[0]?.customerId;
@@ -225,6 +240,7 @@ export default function ShipmentsRoute() {
             label: 'Shipment Status',
             placeholder: 'All Status',
             options: [
+              { label: 'Verify Full Payment', value: 'WAITING_VERIFICATION' },
               { label: 'Awaiting Packing', value: 'WAITING_PACKING' },
               { label: 'Packed', value: 'PACKED' },
               { label: 'Waiting Settlement', value: 'WAITING_SETTLEMENT' },

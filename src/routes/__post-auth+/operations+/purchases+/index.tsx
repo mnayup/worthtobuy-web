@@ -1,4 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Eye, Layers } from 'lucide-react';
 import { CrudPage } from '~/components/CrudPage';
 import { StatusBadge } from '~/components/StatusBadge';
@@ -6,7 +7,6 @@ import { api } from '~/lib/api';
 import { money } from '~/lib/format';
 import type { FieldConfig, Option } from '~/types';
 import { purchaseStatusOptions, type Purchase } from './types';
-import { PurchaseDetailModal } from './components/purchase-detail-modal';
 import { PurchaseStatusCards } from './components/purchase-status-cards';
 import { PurchaseSummaryModal } from './components/purchase-summary-modal';
 
@@ -29,9 +29,8 @@ export async function loader() {
 }
 
 export default function PurchasesRoute() {
-  const [selectedPurchase, setSelectedPurchase] = useState<Purchase | null>(null);
+  const navigate = useNavigate();
   const [selectedPurchaseForSummary, setSelectedPurchaseForSummary] = useState<Purchase | null>(null);
-  const [bulkSortingLines, setBulkSortingLines] = useState<import('./types').BulkSortingLine[]>([]);
   const [refreshKey, setRefreshKey] = useState(0);
   const [summary, setSummary] = useState<Record<string, number>>({});
   const [selectedStatus, setSelectedStatus] = useState<string | null>(null);
@@ -118,7 +117,7 @@ export default function PurchasesRoute() {
     () => [
       {
         name: 'periodId',
-        label: 'Live Shopping Event',
+        label: 'Event (Normal / Live Shopping)',
         type: 'select',
         loadOptions: loadLiveShoppingPeriods,
         searchable: true,
@@ -137,7 +136,7 @@ export default function PurchasesRoute() {
       },
       {
         name: 'productId',
-        label: 'Product (Live Shopping Stock)',
+        label: 'Product (Event / Stock Purchase)',
         type: 'select',
         loadOptions: loadLiveShoppingProducts,
         searchable: true,
@@ -354,9 +353,13 @@ export default function PurchasesRoute() {
             exportValue: (row) => row.purchase_number || row.purchaseNumber,
             render: (row) => (
               <div className="flex items-center gap-1.5">
-                <span className="font-mono font-bold text-brand-900 text-xs">
+                <button
+                  type="button"
+                  onClick={() => navigate(`/purchases/${row.id}`)}
+                  className="font-mono font-bold text-brand-900 hover:text-indigo-700 hover:underline text-xs cursor-pointer"
+                >
                   {row.purchase_number || row.purchaseNumber}
-                </span>
+                </button>
                 {(row.batch_number || row.batchNumber) && (
                   <span
                     className={
@@ -453,44 +456,26 @@ export default function PurchasesRoute() {
         ]}
         selectable={false}
         renderActions={(row) => {
-          const isAwaitingPurchase = row.status === 'WAITING_PURCHASE';
-
           return (
             <div className="flex items-center gap-1.5">
-              {isAwaitingPurchase ? (
-                /* In Awaiting Purchase, single button action opens the Sorting & Summary List first */
-                <button
-                  type="button"
-                  onClick={() => setSelectedPurchaseForSummary(row)}
-                  className="inline-flex items-center justify-center h-8 w-8 min-w-[32px] rounded-xl border border-indigo-200 bg-white text-indigo-700 shadow-2xs hover:bg-indigo-50 hover:text-indigo-900 hover:border-indigo-300 transition cursor-pointer"
-                  title="Purchase Sorting & Summary List"
-                  aria-label="Purchase Sorting & Summary List"
-                >
-                  <Layers size={15} />
-                </button>
-              ) : (
-                /* Once sorted or updated, allows direct Details & Assignment inspection */
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedPurchaseForSummary(row)}
-                    className="inline-flex items-center justify-center h-8 w-8 min-w-[32px] rounded-xl border border-slate-200 bg-white text-brand-600 shadow-2xs hover:bg-slate-50 hover:text-brand-900 transition cursor-pointer"
-                    title="View Sorting & Summary"
-                    aria-label="View Sorting & Summary"
-                  >
-                    <Layers size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedPurchase(row)}
-                    className="inline-flex items-center justify-center h-8 w-8 min-w-[32px] rounded-xl border border-brand-200 bg-white text-brand-700 shadow-2xs hover:bg-brand-50 hover:text-brand-900 hover:border-brand-300 transition cursor-pointer"
-                    title="Customer Allocation & Status"
-                    aria-label="Customer Allocation & Status"
-                  >
-                    <Eye size={15} />
-                  </button>
-                </>
-              )}
+              <button
+                type="button"
+                onClick={() => setSelectedPurchaseForSummary(row)}
+                className="inline-flex items-center justify-center h-8 w-8 min-w-[32px] rounded-xl border border-indigo-200 bg-white text-indigo-700 shadow-2xs hover:bg-indigo-50 hover:text-indigo-900 hover:border-indigo-300 transition cursor-pointer"
+                title="Purchase Sorting & Summary List"
+                aria-label="Purchase Sorting & Summary List"
+              >
+                <Layers size={15} />
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate(`/purchases/${row.id}`)}
+                className="inline-flex items-center justify-center h-8 w-8 min-w-[32px] rounded-xl border border-brand-200 bg-white text-brand-700 shadow-2xs hover:bg-brand-50 hover:text-brand-900 hover:border-brand-300 transition cursor-pointer"
+                title="Open Consolidated Event Purchase Checklist & Allocation Page"
+                aria-label="Open Consolidated Event Purchase Checklist & Allocation Page"
+              >
+                <Eye size={15} />
+              </button>
             </div>
           );
         }}
@@ -529,26 +514,12 @@ export default function PurchasesRoute() {
         }}
       />
 
-      <PurchaseDetailModal
-        open={Boolean(selectedPurchase)}
-        purchase={selectedPurchase}
-        initialSortingLines={bulkSortingLines}
-        onClose={() => {
-          setSelectedPurchase(null);
-          setBulkSortingLines([]);
-        }}
-        onSaved={() => {
-          setRefreshKey((k) => k + 1);
-          fetchSummary();
-        }}
-      />
-
       <PurchaseSummaryModal
         open={Boolean(selectedPurchaseForSummary)}
         purchase={selectedPurchaseForSummary}
         onClose={() => setSelectedPurchaseForSummary(null)}
         onProceedToAssignment={async (lines) => {
-          setBulkSortingLines(lines);
+          const targetId = selectedPurchaseForSummary?.id;
           if (selectedPurchaseForSummary) {
             try {
               const newProductSpecs = lines
@@ -571,20 +542,10 @@ export default function PurchasesRoute() {
               console.warn('Could not update status to SORTING:', err);
             }
           }
-          const updatedPurchase = selectedPurchaseForSummary
-            ? {
-                ...selectedPurchaseForSummary,
-                status: 'SORTING',
-                sortingLines: lines,
-                sorting_lines: lines,
-                items: (selectedPurchaseForSummary.items || []).map((it) => ({
-                  ...it,
-                  status: 'SORTING',
-                })),
-              }
-            : null;
-          setSelectedPurchase(updatedPurchase);
           setSelectedPurchaseForSummary(null);
+          if (targetId) {
+            navigate(`/purchases/${targetId}`, { state: { sortingLines: lines } });
+          }
         }}
       />
     </>

@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   ShoppingBag,
+  ShieldCheck,
   Package,
   PackageCheck,
   Truck,
@@ -19,6 +20,17 @@ export const STATUS_CARDS = [
       hover: 'hover:border-brand-300 hover:bg-brand-50',
       iconDefault: 'bg-slate-50 text-slate-400',
       iconHover: 'group-hover:bg-brand-100 group-hover:text-brand-600',
+    },
+  },
+  {
+    key: 'WAITING_VERIFICATION',
+    label: 'Verify Payment',
+    icon: ShieldCheck,
+    theme: {
+      active: 'bg-purple-600 border-transparent shadow-purple-600/30',
+      hover: 'hover:border-purple-300 hover:bg-purple-50',
+      iconDefault: 'bg-slate-50 text-slate-400',
+      iconHover: 'group-hover:bg-purple-100 group-hover:text-purple-600',
     },
   },
   {

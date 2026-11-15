@@ -2,19 +2,21 @@ import React from 'react';
 import { Sparkles, CheckCircle2 } from 'lucide-react';
 
 export const STATUS_STEPS = [
-  { key: 'WAITING_PACKING', label: '1. Awaiting Packing', shortLabel: 'Packing' },
-  { key: 'PACKED', label: '2. Packed', shortLabel: 'Packed' },
-  { key: 'WAITING_SETTLEMENT', label: '3. Settlement Due', shortLabel: 'Settlement' },
-  { key: 'IN_TRANSIT', label: '4. In Transit', shortLabel: 'In Transit' },
-  { key: 'DELIVERED', label: '5. Delivered', shortLabel: 'Delivered' },
+  { key: 'WAITING_VERIFICATION', label: '1. Verify Payment', shortLabel: 'Verify Pay' },
+  { key: 'WAITING_PACKING', label: '2. Awaiting Packing', shortLabel: 'Packing' },
+  { key: 'PACKED', label: '3. Packed', shortLabel: 'Packed' },
+  { key: 'WAITING_SETTLEMENT', label: '4. Settlement Due', shortLabel: 'Settlement' },
+  { key: 'IN_TRANSIT', label: '5. In Transit', shortLabel: 'In Transit' },
+  { key: 'DELIVERED', label: '6. Delivered', shortLabel: 'Delivered' },
 ];
 
 export function getStepIndex(status: string) {
-  if (status === 'WAITING_PACKING') return 0;
-  if (status === 'PACKED' || status === 'READY') return 1;
-  if (status === 'WAITING_SETTLEMENT') return 2;
-  if (status === 'IN_TRANSIT' || status === 'HANDED_TO_COURIER') return 3;
-  if (status === 'DELIVERED') return 4;
+  if (status === 'WAITING_VERIFICATION') return 0;
+  if (status === 'WAITING_PACKING') return 1;
+  if (status === 'PACKED' || status === 'READY') return 2;
+  if (status === 'WAITING_SETTLEMENT') return 3;
+  if (status === 'IN_TRANSIT' || status === 'HANDED_TO_COURIER') return 4;
+  if (status === 'DELIVERED') return 5;
   return 0;
 }
 
@@ -32,7 +34,7 @@ export function ShipmentDetailPipeline({ currentStatus }: { currentStatus: strin
         <Sparkles size={14} className="text-brand-600" />
         Sequential Shipment Pipeline
       </p>
-      <div className="grid grid-cols-5 gap-1.5">
+      <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
         {STATUS_STEPS.map((step, idx) => {
           const isPassed = currentStepIdx > idx;
           const isCurrent = currentStepIdx === idx;

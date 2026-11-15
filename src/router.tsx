@@ -31,6 +31,7 @@ import OrdersRoute from '~/routes/__post-auth+/operations+/orders+';
 import ItemTrackingRoute from '~/routes/__post-auth+/operations+/item-tracking+';
 import ShoppingListRoute from '~/routes/__post-auth+/operations+/shopping-list+';
 import PurchasesRoute from '~/routes/__post-auth+/operations+/purchases+';
+import PurchaseChecklistDetailRoute from '~/routes/__post-auth+/operations+/purchases+/$id+';
 import PaymentsRoute from '~/routes/__post-auth+/finance+/payments+';
 import ShipmentsRoute from '~/routes/__post-auth+/operations+/shipments+';
 import KeepItemsRoute from '~/routes/__post-auth+/operations+/keep-items+';
@@ -211,6 +212,14 @@ export const router = createBrowserRouter([
         element: (
           <RoleGuard roles={['OWNER', 'ADMIN', 'SHOPPER']}>
             <PurchasesRoute />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: 'purchases/:id',
+        element: (
+          <RoleGuard roles={['OWNER', 'ADMIN', 'SHOPPER']}>
+            <PurchaseChecklistDetailRoute />
           </RoleGuard>
         ),
       },

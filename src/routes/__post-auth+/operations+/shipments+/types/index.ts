@@ -1,6 +1,24 @@
 import { titleCase } from '~/lib/format';
 import type { Option } from '~/types';
 
+export interface ShipmentPayment {
+  id: number;
+  amount: number | string;
+  method?: string | null;
+  status: string;
+  proofUrl?: string | null;
+  proof_url?: string | null;
+  paidAt?: string | null;
+  paid_at?: string | null;
+  notes?: string | null;
+  paymentType?: string | null;
+  payment_type?: string | null;
+  invoiceId?: number | null;
+  invoice_id?: number | null;
+  orderId?: number | null;
+  order_id?: number | null;
+}
+
 export interface ShipmentOrderItem {
   id: number;
   orderId?: number;
@@ -15,6 +33,10 @@ export interface ShipmentOrderItem {
   size?: string | null;
   color?: string | null;
   quantity: number;
+  sellingPriceIdr?: number | string | null;
+  selling_price_idr?: number | string | null;
+  serviceFeeIdr?: number | string | null;
+  service_fee_idr?: number | string | null;
   fulfillmentStatus?: string;
   fulfillment_status?: string;
   purchaseStatus?: string;
@@ -129,6 +151,7 @@ export interface Shipment {
     shopeeVariant?: string | null;
     shopee_variant?: string | null;
     items?: ShipmentOrderItem[];
+    payments?: ShipmentPayment[];
     invoiceLinks?: Array<{
       invoice?: {
         id: number;
@@ -141,6 +164,7 @@ export interface Shipment {
         paid_amount?: number;
         totalBill?: number;
         total_bill?: number;
+        payments?: ShipmentPayment[];
       };
     }>;
     invoice_links?: Array<{
@@ -155,6 +179,7 @@ export interface Shipment {
         paid_amount?: number;
         totalBill?: number;
         total_bill?: number;
+        payments?: ShipmentPayment[];
       };
     }>;
   };
@@ -212,45 +237,119 @@ export function isSingleOrderFullyPaid(order?: Shipment['order'] | null): boolea
     return false;
   }
 
+  // If the order is linked to any active invoice, every active linked invoice MUST be verified full payment.
+  // This ensures that if a new customer order ("menyusul") is added to the same invoice,
+  // the invoice becomes PARTIAL / Not Full Payment again and blocks Packing, Resi, and Split Shipment.
+  const invoiceLinks = order.invoice_links || order.invoiceLinks || [];
+  const activeInvoices = invoiceLinks
+    .map((link) => link?.invoice)
+    .filter((inv): inv is NonNullable<typeof inv> => Boolean(inv) && inv!.status !== 'CANCELLED');
+
+  if (activeInvoices.length > 0) {
+    return activeInvoices.every((inv) => {
+      const invOutstanding = Number(inv.outstanding_amount ?? inv.outstandingAmount ?? 0);
+      const invTotal = Number(inv.total_bill ?? inv.totalBill ?? 0);
+      const invPaid = Number(inv.paid_amount ?? inv.paidAmount ?? 0);
+      return (
+        ['PAID', 'OVERPAID', 'REFUND_DUE'].includes(inv.status) &&
+        invOutstanding <= 0 &&
+        (invTotal <= 0 || invPaid >= invTotal)
+      );
+    });
+  }
+
   const totalBill = Number(order.total_bill ?? order.totalBill ?? 0);
   const paid = Number(order.paid_amount ?? order.paidAmount ?? 0);
   const outstanding = Number(order.outstanding_amount ?? order.outstandingAmount ?? 0);
-  const customerShipping = Number(order.customer_shipping ?? order.customerShipping ?? 0);
-  const nonShippingBill = Math.max(0, totalBill - customerShipping);
 
   if (outstanding <= 0 && (totalBill <= 0 || paid >= totalBill)) {
     return true;
-  }
-
-  if (
-    ['READY_TO_SHIP', 'WAITING_SETTLEMENT', 'SHIPPED', 'COMPLETED'].includes(order.status || '') &&
-    paid > 0 &&
-    paid >= nonShippingBill
-  ) {
-    return true;
-  }
-
-  const invoiceLinks = order.invoice_links || order.invoiceLinks;
-  if (invoiceLinks && invoiceLinks.length > 0) {
-    const allInvoicesPaid = invoiceLinks.every((link) => {
-      const inv = link.invoice;
-      if (!inv) return false;
-      const invOutstanding = Number(inv.outstanding_amount ?? inv.outstandingAmount ?? 0);
-      return ['PAID', 'OVERPAID', 'REFUND_DUE'].includes(inv.status) && invOutstanding <= 0;
-    });
-    if (allInvoicesPaid) return true;
   }
 
   return false;
 }
 
 export function isShipmentFullyPaid(shipment?: Shipment | null): boolean {
+  if (!shipment) return false;
+  if (shipment.status === 'WAITING_VERIFICATION') return false;
   const orders = getShipmentOrders(shipment);
   if (!orders.length) return false;
   return orders.every((ord) => isSingleOrderFullyPaid(ord));
 }
 
+export function getShipmentPendingPayments(shipment?: Shipment | null): ShipmentPayment[] {
+  if (!shipment) return [];
+  const map = new Map<number, ShipmentPayment>();
+  const orders = getShipmentOrders(shipment);
+  for (const ord of orders) {
+    for (const p of ord.payments || []) {
+      if (p && p.id && p.status === 'PENDING') {
+        map.set(p.id, p);
+      }
+    }
+    const invoiceLinks = ord.invoice_links || ord.invoiceLinks || [];
+    for (const link of invoiceLinks) {
+      for (const p of link?.invoice?.payments || []) {
+        if (p && p.id && p.status === 'PENDING') {
+          map.set(p.id, p);
+        }
+      }
+    }
+  }
+  return Array.from(map.values());
+}
+
+export function getShipmentOutstandingAmount(shipment?: Shipment | null): number {
+  if (!shipment) return 0;
+  const orders = getShipmentOrders(shipment);
+  const invoiceMap = new Map<number, number>();
+  let fallbackOrderOutstanding = 0;
+
+  for (const ord of orders) {
+    const invoiceLinks = ord.invoice_links || ord.invoiceLinks || [];
+    const activeInvs = invoiceLinks
+      .map((l) => l?.invoice)
+      .filter((inv): inv is NonNullable<typeof inv> => Boolean(inv) && inv!.status !== 'CANCELLED');
+    if (activeInvs.length > 0) {
+      for (const inv of activeInvs) {
+        invoiceMap.set(
+          inv.id,
+          Math.max(0, Number(inv.outstanding_amount ?? inv.outstandingAmount ?? 0))
+        );
+      }
+    } else {
+      fallbackOrderOutstanding += Math.max(
+        0,
+        Number(ord.outstanding_amount ?? ord.outstandingAmount ?? 0)
+      );
+    }
+  }
+
+  if (invoiceMap.size > 0) {
+    let totalInvOut = 0;
+    for (const val of invoiceMap.values()) totalInvOut += val;
+    return totalInvOut + fallbackOrderOutstanding;
+  }
+  return fallbackOrderOutstanding;
+}
+
+export function getOrderDisplayTotal(order?: Shipment['order'] | null): number {
+  if (!order) return 0;
+  const bill = Number(order.total_bill ?? order.totalBill ?? 0);
+  if (bill > 0) return bill;
+  const items = order.items || [];
+  const itemsTotal = items.reduce((sum, it) => {
+    const qty = Number(it.quantity || 1);
+    const price = Number(it.selling_price_idr ?? it.sellingPriceIdr ?? 0);
+    const fee = Number(it.service_fee_idr ?? it.serviceFeeIdr ?? 0);
+    return sum + (price + fee) * qty;
+  }, 0);
+  const ship = Number(order.customer_shipping ?? order.customerShipping ?? 0);
+  return itemsTotal + ship;
+}
+
 export const shipmentStatuses = [
+  'WAITING_VERIFICATION',
   'WAITING_PACKING',
   'PACKED',
   'READY',

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { GitMerge, AlertCircle, X, User, Truck, MapPin, Package, Check, Loader2 } from 'lucide-react';
 import { api, errorMessage } from '~/lib/api';
 import { money } from '~/lib/format';
+import { StatusBadge } from '~/components/StatusBadge';
 import { getShipmentItems, getShipmentOrderNumbers, type Shipment } from '../types';
 
 interface MergeShipmentsModalProps {
@@ -180,13 +181,11 @@ export function MergeShipmentsModal({
                         </span>
                       </div>
                     </div>
-                    <div className="text-right">
+                    <div className="text-right flex flex-col items-end gap-1">
                       <span className="font-bold text-brand-900 text-xs">
                         {money(Number(s.shipping_cost ?? s.shippingCost ?? 0))}
                       </span>
-                      <span className="block text-[10px] text-emerald-600 font-semibold">
-                        Waiting Packing
-                      </span>
+                      <StatusBadge value={s.status} />
                     </div>
                   </div>
                 );

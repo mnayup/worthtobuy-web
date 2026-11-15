@@ -63,16 +63,25 @@ export function OrderVariantQuantitySelector({
     return [{ variant: '', size: '', quantity: 1, price: defaultPrice || undefined }];
   }, [value, defaultPrice]);
 
-  const isReadyOrLiveStock = React.useMemo(() => {
+  const productAvailableStock = React.useMemo(() => {
+    if (isNewProduct || !rawProduct) return 0;
+    const qty = Number(rawProduct.stock_quantity ?? rawProduct.stockQuantity ?? 0);
+    const reserved = Number(rawProduct.reserved_quantity ?? rawProduct.reservedQuantity ?? 0);
+    return Math.max(0, qty - reserved);
+  }, [isNewProduct, rawProduct]);
+
+  const isStrictReadyStock = React.useMemo(() => {
     if (isNewProduct) return false;
     return (
-      form.periodId_option?.type === 'LIVE_SHOPPING' ||
-      form.periodId_option?.raw?.type === 'LIVE_SHOPPING' ||
       form.periodId_option?.code === 'READY-STOCK' ||
-      rawProduct?.period?.type === 'LIVE_SHOPPING' ||
       ['READY_STOCK', 'BOTH'].includes(rawProduct?.stock_mode || rawProduct?.stockMode)
     );
   }, [isNewProduct, form.periodId_option, rawProduct]);
+
+  const isReadyOrLiveStock = React.useMemo(() => {
+    if (isNewProduct) return false;
+    return isStrictReadyStock || productAvailableStock > 0;
+  }, [isNewProduct, isStrictReadyStock, productAvailableStock]);
 
   const availableVariantStocks: Array<{
     variant: string;
@@ -105,22 +114,32 @@ export function OrderVariantQuantitySelector({
   }, [rawProduct, isNewProduct, form.newProductSize]);
 
   const availableVariants = React.useMemo(() => {
-    if (isReadyOrLiveStock && Array.isArray(rawProduct?.available_variant_stocks)) {
+    if (isStrictReadyStock && Array.isArray(rawProduct?.available_variant_stocks)) {
       return Array.from(
         new Set(availableVariantStocks.map((x) => x.variant).filter(Boolean))
       );
     }
-    return allVariants;
-  }, [allVariants, isReadyOrLiveStock, rawProduct, availableVariantStocks]);
+    return Array.from(
+      new Set([
+        ...allVariants,
+        ...availableVariantStocks.map((x) => x.variant).filter(Boolean),
+      ])
+    );
+  }, [allVariants, isStrictReadyStock, rawProduct, availableVariantStocks]);
 
   const availableSizes = React.useMemo(() => {
-    if (isReadyOrLiveStock && Array.isArray(rawProduct?.available_variant_stocks)) {
+    if (isStrictReadyStock && Array.isArray(rawProduct?.available_variant_stocks)) {
       return Array.from(
         new Set(availableVariantStocks.map((x) => x.size).filter(Boolean))
       );
     }
-    return allSizes;
-  }, [allSizes, isReadyOrLiveStock, rawProduct, availableVariantStocks]);
+    return Array.from(
+      new Set([
+        ...allSizes,
+        ...availableVariantStocks.map((x) => x.size).filter(Boolean),
+      ])
+    );
+  }, [allSizes, isStrictReadyStock, rawProduct, availableVariantStocks]);
 
   const variantStockCounts = React.useMemo(() => {
     if (!isReadyOrLiveStock || availableVariantStocks.length === 0) return undefined;
@@ -134,7 +153,7 @@ export function OrderVariantQuantitySelector({
 
   const getSizesForVariant = React.useCallback(
     (selectedVariant: string) => {
-      if (!isReadyOrLiveStock || !Array.isArray(rawProduct?.available_variant_stocks)) {
+      if (!isStrictReadyStock || !Array.isArray(rawProduct?.available_variant_stocks)) {
         return availableSizes;
       }
       const normVar = (selectedVariant || '').trim().toLowerCase();
@@ -143,7 +162,7 @@ export function OrderVariantQuantitySelector({
         : availableVariantStocks;
       return Array.from(new Set(matching.map((x) => x.size).filter(Boolean)));
     },
-    [isReadyOrLiveStock, rawProduct, availableVariantStocks, availableSizes]
+    [isStrictReadyStock, rawProduct, availableVariantStocks, availableSizes]
   );
 
   const allSizeStockCounts = React.useMemo(() => {
@@ -175,7 +194,7 @@ export function OrderVariantQuantitySelector({
 
   const getMaxQuantityForRow = React.useCallback(
     (rowVariant: string, rowSize: string, rowIdx: number) => {
-      if (!isReadyOrLiveStock) return undefined;
+      if (!isStrictReadyStock) return undefined;
       const totalProdStock = Math.max(
         0,
         Number(rawProduct?.stock_quantity ?? rawProduct?.stockQuantity ?? 0) -
@@ -203,7 +222,7 @@ export function OrderVariantQuantitySelector({
       }, 0);
       return Math.max(0, bucketAvail - usedInOtherRows);
     },
-    [isReadyOrLiveStock, rawProduct, availableVariantStocks, items]
+    [isStrictReadyStock, rawProduct, availableVariantStocks, items]
   );
 
   const activeBundle = React.useMemo(() => {
@@ -222,7 +241,7 @@ export function OrderVariantQuantitySelector({
       }, 0);
 
   const totalReadyStockAvailable = React.useMemo(() => {
-    if (!isReadyOrLiveStock) return undefined;
+    if (!isStrictReadyStock) return undefined;
     if (availableVariantStocks.length > 0) {
       return availableVariantStocks.reduce((sum, s) => sum + Number(s.available || 0), 0);
     }
@@ -231,7 +250,7 @@ export function OrderVariantQuantitySelector({
       Number(rawProduct?.stock_quantity ?? rawProduct?.stockQuantity ?? 0) -
         Number(rawProduct?.reserved_quantity ?? rawProduct?.reservedQuantity ?? 0)
     );
-  }, [isReadyOrLiveStock, availableVariantStocks, rawProduct]);
+  }, [isStrictReadyStock, availableVariantStocks, rawProduct]);
 
   const canAddMoreRows = React.useMemo(() => {
     if (disabled) return false;
@@ -259,7 +278,7 @@ export function OrderVariantQuantitySelector({
       if (idx !== index) return it;
       const updated = { ...it, ...patch };
 
-      if (isReadyOrLiveStock && patch.variant !== undefined) {
+      if (isStrictReadyStock && patch.variant !== undefined) {
         const validSizes = getSizesForVariant(updated.variant);
         if (validSizes.length > 0 && !validSizes.includes(updated.size)) {
           updated.size = validSizes[0];
@@ -269,7 +288,7 @@ export function OrderVariantQuantitySelector({
       }
 
       // Enforce max quantity limit for this row based on actual ready stock
-      if (isReadyOrLiveStock) {
+      if (isStrictReadyStock) {
         const rowMax = getMaxQuantityForRow(
           updated.variant || '',
           updated.size || '',
@@ -446,6 +465,11 @@ export function OrderVariantQuantitySelector({
                   {rawProduct.sku}
                 </span>
               )}
+              {productAvailableStock > 0 && (
+                <span className="rounded-md bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                  Stok Tersedia: {productAvailableStock} pcs
+                </span>
+              )}
             </div>
             <p className="text-xs font-black text-rose-600">
               {defaultPrice > 0 ? `${money(defaultPrice)} base price` : 'Set prices per variant'}
@@ -605,7 +629,7 @@ export function OrderVariantQuantitySelector({
               variantStockCounts={variantStockCounts}
               sizeStockCounts={rowSizeCounts}
               maxQuantity={rowMaxQty}
-              lockToAvailableStock={isReadyOrLiveStock}
+              lockToAvailableStock={isStrictReadyStock}
               disabled={disabled}
               isBundleActive={Boolean(activeBundle)}
               canIncrease={!isAtBundleLimit}

@@ -2,7 +2,14 @@ import React from 'react';
 import { AlertCircle, Box, Check, Copy, ShoppingBag } from 'lucide-react';
 import { money, number } from '~/lib/format';
 import { StatusBadge } from '~/components/StatusBadge';
-import { isShipmentFullyPaid, getShipmentItems, getShipmentOrderNumbers, type Shipment } from '../types';
+import {
+  isShipmentFullyPaid,
+  getShipmentPendingPayments,
+  getShipmentOutstandingAmount,
+  getShipmentItems,
+  getShipmentOrderNumbers,
+  type Shipment,
+} from '../types';
 
 export function getShipmentColumns({
   copiedId,
@@ -323,7 +330,16 @@ export function getShipmentColumns({
     {
       key: 'paymentStatus',
       label: 'Payment',
-      exportValue: (row: Shipment) => (isShipmentFullyPaid(row) ? 'Full Payment' : 'Not Full Payment'),
+      exportValue: (row: Shipment) => {
+        if (isShipmentFullyPaid(row)) return 'Full Payment (Verified)';
+        const pending = getShipmentPendingPayments(row);
+        const pendingSum = pending.reduce((s, p) => s + Number(p.amount || 0), 0);
+        const remaining = getShipmentOutstandingAmount(row);
+        if (pending.length > 0 && remaining - pendingSum <= 0) {
+          return 'Awaiting Verification';
+        }
+        return 'Not Full Payment';
+      },
       render: (row: Shipment) => {
         const fullyPaid = isShipmentFullyPaid(row);
         if (fullyPaid) {
@@ -339,9 +355,26 @@ export function getShipmentColumns({
             </span>
           );
         }
-        const remaining = Number(
-          row.order?.outstanding_amount ?? row.order?.outstandingAmount ?? 0
-        );
+        const pending = getShipmentPendingPayments(row);
+        const pendingSum = pending.reduce((s, p) => s + Number(p.amount || 0), 0);
+        const remaining = getShipmentOutstandingAmount(row);
+
+        if (pending.length > 0 && remaining - pendingSum <= 0) {
+          return (
+            <span
+              className={
+                'inline-flex items-center gap-1.5 rounded-full bg-purple-50 ' +
+                'border border-purple-200 px-2.5 py-0.5 text-[11px] font-bold text-purple-700'
+              }
+              title={`Bukti bayar diunggah (Rp${pendingSum.toLocaleString('id-ID')}) — menunggu verifikasi di menu Shipment`}
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-purple-500 animate-pulse" />
+              Need Verification
+            </span>
+          );
+        }
+
+        const netRemaining = Math.max(0, remaining - pendingSum);
         return (
           <span
             className={
@@ -349,8 +382,8 @@ export function getShipmentColumns({
               'border border-rose-200 px-2.5 py-0.5 text-[11px] font-bold text-rose-700'
             }
             title={
-              remaining > 0
-                ? `Unpaid balance: Rp${remaining.toLocaleString('id-ID')}`
+              netRemaining > 0
+                ? `Unpaid balance: Rp${netRemaining.toLocaleString('id-ID')}`
                 : 'Payment not settled'
             }
           >

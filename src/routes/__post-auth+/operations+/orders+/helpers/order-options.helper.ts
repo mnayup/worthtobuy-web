@@ -91,17 +91,13 @@ export const loadProducts = async (
   if (form?.periodId) query.set('eventId', form.periodId);
   else query.set('activePeriod', 'true');
   const response = await api.get(`/products?${query}`);
-  const isLiveOrReadyForm =
-    form?.periodId_option?.type === 'LIVE_SHOPPING' ||
-    form?.periodId_option?.raw?.type === 'LIVE_SHOPPING' ||
-    form?.periodId_option?.code === 'READY-STOCK';
+  const isReadyStockOnlyForm = form?.periodId_option?.code === 'READY-STOCK';
 
   const rawRows = responseRows(response).filter((row: any) => {
-    const isReady =
+    const isStrictReady =
       ['READY_STOCK', 'BOTH'].includes(row.stock_mode || row.stockMode) ||
-      row.period?.type === 'LIVE_SHOPPING' ||
-      isLiveOrReadyForm;
-    if (!isReady) return true;
+      isReadyStockOnlyForm;
+    if (!isStrictReady) return true;
     const qty = row.stock_quantity ?? row.stockQuantity ?? 0;
     const reserved = row.reserved_quantity ?? row.reservedQuantity ?? 0;
     const availStock = Math.max(0, qty - reserved);
@@ -109,13 +105,13 @@ export const loadProducts = async (
   });
 
   const items = rawRows.map((row: any) => {
-    const isReady =
-      ['READY_STOCK', 'BOTH'].includes(row.stock_mode || row.stockMode) ||
-      row.period?.type === 'LIVE_SHOPPING' ||
-      isLiveOrReadyForm;
     const qty = row.stock_quantity ?? row.stockQuantity ?? 0;
     const reserved = row.reserved_quantity ?? row.reservedQuantity ?? 0;
     const availStock = Math.max(0, qty - reserved);
+    const hasStock =
+      availStock > 0 ||
+      ['READY_STOCK', 'BOTH'].includes(row.stock_mode || row.stockMode) ||
+      isReadyStockOnlyForm;
     const availVarStocks: Array<{ variant: string; size: string; available: number }> =
       Array.isArray(row.available_variant_stocks) ? row.available_variant_stocks : [];
 
@@ -126,10 +122,14 @@ export const loadProducts = async (
       new Set(availVarStocks.map((x) => x.size).filter(Boolean))
     ).join(', ');
 
-    const variant = isReady && availVarStocks.length > 0 ? availVariants : row.variant || row.variation;
-    const size = isReady && availVarStocks.length > 0 ? availSizes : row.size;
+    const variant =
+      isReadyStockOnlyForm && availVarStocks.length > 0
+        ? availVariants
+        : row.variant || row.variation;
+    const size =
+      isReadyStockOnlyForm && availVarStocks.length > 0 ? availSizes : row.size;
     const details = [variant, size ? `Size: ${size}` : ''].filter(Boolean).join(' • ');
-    const stockSuffix = isReady ? `stock: ${availStock}` : '';
+    const stockSuffix = hasStock ? `Ready Stock: ${availStock} pcs` : '';
     const subLabelParts = [row.sku ? `SKU: ${row.sku}` : '', details, stockSuffix]
       .filter(Boolean)
       .join(' • ');
@@ -137,22 +137,29 @@ export const loadProducts = async (
     // Check if this product has bundle promo rules defined
     const priceRules = parseProductPriceRules(row.variant_prices || row.variantPrices);
     const bundleCount = (priceRules.bundleRules || []).length;
-    const bundleTag = bundleCount > 0 ? (bundleCount === 1 ? 'Bundle Promo' : `${bundleCount} Bundle Promos`) : undefined;
+    const bundleTag =
+      bundleCount > 0
+        ? bundleCount === 1
+          ? 'Bundle Promo'
+          : `${bundleCount} Bundle Promos`
+        : availStock > 0
+          ? `Stok Tersedia: ${availStock}`
+          : undefined;
 
     return {
       value: row.id,
       label: row.name,
       subLabel: subLabelParts,
       tag: bundleTag,
-      stock: isReady ? availStock : undefined,
-      stockMode: isReady ? 'READY_STOCK' : row.stock_mode || row.stockMode,
+      stock: hasStock ? availStock : undefined,
+      stockMode: hasStock ? 'READY_STOCK' : row.stock_mode || row.stockMode,
       price: Number(row.selling_price ?? row.sellingPrice ?? 0),
       raw: row,
     };
   });
 
-  // Only include "+ Create / Add New Product" option on page 1 when not Ready Stock / Live Shopping
-  if (page === 1 && !isLiveOrReadyForm) {
+  // Include "+ Create / Add New Product" option on page 1 when not Ready Stock period
+  if (page === 1 && !isReadyStockOnlyForm) {
     return [
       { value: '__NEW_PRODUCT__', label: '+ Create / Add New Product', price: 0 },
       ...items,

@@ -1,9 +1,27 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, AlertCircle, Package } from 'lucide-react';
+import {
+  X,
+  AlertCircle,
+  Package,
+  ShieldCheck,
+  ExternalLink,
+  CheckCircle2,
+  XCircle,
+  Loader2,
+} from 'lucide-react';
 import { api, errorMessage } from '~/lib/api';
+import { money } from '~/lib/format';
 import { StatusBadge } from '~/components/StatusBadge';
-import { isShipmentFullyPaid, getShipmentItems, getShipmentOrders, getShipmentOrderNumbers, type Shipment } from '../types';
+import {
+  isShipmentFullyPaid,
+  getShipmentPendingPayments,
+  getShipmentOutstandingAmount,
+  getShipmentItems,
+  getShipmentOrders,
+  getShipmentOrderNumbers,
+  type Shipment,
+} from '../types';
 import { ShipmentDetailPipeline } from './shipment-detail-pipeline';
 import { ShipmentDetailItemsCard } from './shipment-detail-items-card';
 import { ShipmentDetailLogistics } from './shipment-detail-logistics';
@@ -32,11 +50,14 @@ export function ShipmentDetailModal({
 }: ShipmentDetailModalProps) {
   const [copiedResi, setCopiedResi] = useState(false);
   const [packingLoading, setPackingLoading] = useState(false);
+  const [verifyingLoading, setVerifyingLoading] = useState(false);
+  const [successMsg, setSuccessMsg] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
     if (open) {
       setCopiedResi(false);
+      setSuccessMsg('');
       setError('');
     }
   }, [open, shipment]);
@@ -50,6 +71,43 @@ export function ShipmentDetailModal({
   const isMerged = orders.length > 1;
   const totalItemsCount = items.reduce((acc, it) => acc + (it.quantity || 1), 0);
   const fullyPaid = isShipmentFullyPaid(shipment);
+  const pendingPayments = getShipmentPendingPayments(shipment);
+  const pendingTotal = pendingPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+  const outstandingAmount = getShipmentOutstandingAmount(shipment);
+  const netUnpaidAfterPending = Math.max(0, outstandingAmount - pendingTotal);
+  const canVerifyFullPayment =
+    !fullyPaid &&
+    (pendingPayments.length > 0
+      ? netUnpaidAfterPending <= 0
+      : outstandingAmount <= 0 && currentStatus === 'WAITING_VERIFICATION');
+
+  const handleVerifyPayment = async (paymentIds?: number[], action: 'VERIFY' | 'REJECT' = 'VERIFY') => {
+    if (!shipment) return;
+    setVerifyingLoading(true);
+    setError('');
+    setSuccessMsg('');
+    try {
+      await api.post(`/shipments/${shipment.id}/verify-payment`, {
+        payment_ids: paymentIds,
+        action,
+      });
+      setSuccessMsg(
+        action === 'VERIFY'
+          ? '✓ Pembayaran berhasil diverifikasi! Status pengiriman kini siap untuk Packing.'
+          : 'Bukti pembayaran ditolak.'
+      );
+      onSaved();
+      if (action === 'VERIFY') {
+        setTimeout(() => {
+          onClose();
+        }, 700);
+      }
+    } catch (caught) {
+      setError(errorMessage(caught));
+    } finally {
+      setVerifyingLoading(false);
+    }
+  };
 
   const copyTracking = () => {
     const trackingNum = shipment?.tracking_number || shipment?.trackingNumber;
@@ -169,28 +227,136 @@ export function ShipmentDetailModal({
             </div>
           )}
 
-          {!fullyPaid && (
+          {successMsg && (
             <div
               className={
-                'rounded-2xl border border-rose-200 bg-rose-50/90 p-4 ' +
-                'text-xs text-rose-800 flex items-start gap-3 shadow-xs'
+                'rounded-2xl bg-emerald-50 border border-emerald-200/90 p-3.5 ' +
+                'text-sm font-bold text-emerald-800 flex items-center gap-2.5 shadow-xs'
               }
             >
-              <AlertCircle size={18} className="text-rose-600 shrink-0 mt-0.5" />
-              <div>
-                <p className="font-extrabold text-rose-900 text-sm">
-                  Status Pembayaran: Belum Lunas (Full Payment Required)
-                </p>
-                <p className="text-xs text-rose-700 mt-1 leading-relaxed">
-                  Proses packing dan penginputan nomor resi tidak dapat dilakukan sebelum
-                  pembayaran pesanan ini lunas.
-                  {shipment.order?.outstandingAmount
-                    ? ` Sisa tagihan: Rp${Number(
-                        shipment.order.outstandingAmount
-                      ).toLocaleString('id-ID')}`
-                    : ''}
-                </p>
+              <CheckCircle2 size={18} className="shrink-0 text-emerald-600" />
+              <span>{successMsg}</span>
+            </div>
+          )}
+
+          {/* Step 1: Payment Verification Card on Shipment */}
+          {(!fullyPaid || pendingPayments.length > 0) && (
+            <div
+              className={
+                'rounded-2xl border p-4 space-y-3.5 shadow-xs ' +
+                (canVerifyFullPayment
+                  ? 'border-purple-200 bg-purple-50/70 text-purple-950'
+                  : 'border-rose-200 bg-rose-50/90 text-rose-900')
+              }
+            >
+              <div className="flex items-start justify-between gap-3 flex-wrap">
+                <div className="flex items-start gap-3">
+                  {canVerifyFullPayment ? (
+                    <ShieldCheck size={20} className="text-purple-600 shrink-0 mt-0.5" />
+                  ) : (
+                    <AlertCircle size={20} className="text-rose-600 shrink-0 mt-0.5" />
+                  )}
+                  <div>
+                    <p className="font-extrabold text-sm">
+                      {canVerifyFullPayment
+                        ? 'Tahap 1: Verifikasi Full Payment Sebelum Packing'
+                        : 'Status Pembayaran: Belum Full Payment (Tahap Packing & Split Terkunci)'}
+                    </p>
+                    <p className="text-xs opacity-90 mt-1 leading-relaxed">
+                      {canVerifyFullPayment
+                        ? 'Customer telah mengunggah bukti pelunasan penuh. Silakan cek bukti bayar di bawah dan klik "Verifikasi Full Payment" untuk membuka tahap Packing, Input Resi, maupun Split Shipment.'
+                        : 'Proses Packing, Input Resi, dan Split Shipment tidak dapat diakses sebelum pembayaran lunas dan terverifikasi penuh (termasuk jika ada pesanan menyusul yang ditambahkan ke invoice ini).'}
+                    </p>
+                  </div>
+                </div>
+                {outstandingAmount > 0 && (
+                  <div className="rounded-xl bg-white/90 border border-current/15 px-3 py-1.5 text-right shrink-0">
+                    <span className="text-[10px] uppercase font-bold opacity-70 block">
+                      Sisa Tagihan Belum Terverifikasi
+                    </span>
+                    <span className="font-black text-sm">
+                      {money(outstandingAmount)}
+                    </span>
+                  </div>
+                )}
               </div>
+
+              {pendingPayments.length > 0 && (
+                <div className="space-y-2 pt-1">
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider opacity-80">
+                    Daftar Bukti Pembayaran Menunggu Verifikasi ({pendingPayments.length})
+                  </p>
+                  <div className="divide-y divide-brand-100 rounded-xl border border-brand-200/80 bg-white overflow-hidden">
+                    {pendingPayments.map((pmt) => {
+                      const proof = pmt.proof_url || pmt.proofUrl;
+                      const resolvedProof = proof
+                        ? proof.startsWith('http') || proof.startsWith('data:')
+                          ? proof
+                          : `${(api.defaults.baseURL || 'http://localhost:3100').replace(/\/+$/, '')}/${proof.replace(/^\/+/, '')}`
+                        : null;
+                      return (
+                        <div
+                          key={pmt.id}
+                          className="p-3 flex flex-wrap items-center justify-between gap-3 text-xs text-brand-800"
+                        >
+                          <div className="space-y-0.5">
+                            <div className="flex items-center gap-2">
+                              <span className="font-black text-brand-900 text-sm">
+                                {money(Number(pmt.amount || 0))}
+                              </span>
+                              <span className="rounded-md bg-purple-100 px-2 py-0.5 text-[10px] font-bold text-purple-800">
+                                {pmt.method || 'TRANSFER'}
+                              </span>
+                              <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                                PENDING
+                              </span>
+                            </div>
+                            {pmt.notes && (
+                              <p className="text-[11px] text-brand-500">{pmt.notes}</p>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            {resolvedProof && (
+                              <a
+                                href={resolvedProof}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 rounded-lg border border-brand-200 bg-brand-50 px-2.5 py-1.5 text-[11px] font-bold text-brand-700 hover:bg-brand-100 transition"
+                              >
+                                <ExternalLink size={12} />
+                                <span>Lihat Bukti</span>
+                              </a>
+                            )}
+                            <button
+                              type="button"
+                              disabled={verifyingLoading}
+                              onClick={() => handleVerifyPayment([pmt.id], 'VERIFY')}
+                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1.5 text-[11px] font-bold text-white shadow-2xs transition cursor-pointer disabled:opacity-50"
+                            >
+                              {verifyingLoading ? (
+                                <Loader2 size={12} className="animate-spin" />
+                              ) : (
+                                <CheckCircle2 size={12} />
+                              )}
+                              <span>Verify</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={verifyingLoading}
+                              onClick={() => handleVerifyPayment([pmt.id], 'REJECT')}
+                              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 px-2.5 py-1.5 text-[11px] font-bold text-rose-700 transition cursor-pointer disabled:opacity-50"
+                            >
+                              <XCircle size={12} />
+                              <span>Reject</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -224,9 +390,12 @@ export function ShipmentDetailModal({
         <ShipmentDetailFooter
           currentStatus={currentStatus}
           packingLoading={packingLoading}
+          verifyingPayment={verifyingLoading}
+          canVerifyFullPayment={canVerifyFullPayment}
           fullyPaid={fullyPaid}
           shipment={shipment}
           onClose={onClose}
+          onVerifyPayment={() => handleVerifyPayment(undefined, 'VERIFY')}
           onOpenPack={onOpenPack}
           onOpenSetTracking={onOpenSetTracking}
           onOpenConfirmDelivered={onOpenConfirmDelivered}

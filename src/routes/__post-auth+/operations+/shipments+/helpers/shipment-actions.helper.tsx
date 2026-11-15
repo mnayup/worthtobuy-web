@@ -1,6 +1,6 @@
 import React from 'react';
 import { Eye, Split } from 'lucide-react';
-import { getShipmentOrders, type Shipment } from '../types';
+import { getShipmentOrders, isShipmentFullyPaid, type Shipment } from '../types';
 
 interface RenderShipmentRowActionsProps {
   row: Shipment;
@@ -14,16 +14,30 @@ export function renderShipmentRowActions({
   onOpenSplit,
 }: RenderShipmentRowActionsProps) {
   const isMultiOrder = getShipmentOrders(row).length > 1;
-  const canSplit = isMultiOrder && !['DELIVERED', 'COMPLETED'].includes(row.status);
+  const fullyPaid = isShipmentFullyPaid(row);
+  const showSplit = isMultiOrder && !['DELIVERED', 'COMPLETED'].includes(row.status);
 
   return (
     <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-      {canSplit && onOpenSplit && (
+      {showSplit && onOpenSplit && (
         <button
           type="button"
-          onClick={() => onOpenSplit(row)}
-          className="inline-flex items-center justify-center px-2 py-1.5 h-8 min-w-[34px] rounded-xl border border-amber-200 bg-amber-50 text-amber-700 shadow-2xs hover:bg-amber-100 hover:border-amber-300 transition cursor-pointer"
-          title="Split Shipment into separate shipments"
+          disabled={!fullyPaid}
+          onClick={() => {
+            if (!fullyPaid) return;
+            onOpenSplit(row);
+          }}
+          className={
+            'inline-flex items-center justify-center px-2 py-1.5 h-8 min-w-[34px] rounded-xl border transition ' +
+            (fullyPaid
+              ? 'border-amber-200 bg-amber-50 text-amber-700 shadow-2xs hover:bg-amber-100 hover:border-amber-300 cursor-pointer'
+              : 'border-slate-200 bg-slate-100 text-slate-400 opacity-60 cursor-not-allowed')
+          }
+          title={
+            fullyPaid
+              ? 'Split Shipment into separate shipments'
+              : 'Split Shipment tidak dapat diakses sebelum pembayaran Full Payment terverifikasi'
+          }
           aria-label="Split Shipment"
         >
           <Split size={14} />

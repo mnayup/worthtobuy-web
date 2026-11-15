@@ -1,12 +1,14 @@
 export interface PurchaseItem {
   id: number;
   purchase_id?: number;
+  is_manual_purchase?: boolean;
   order_item_id?: number;
   order_id?: number;
   order_number?: string;
   customer_id?: number;
   customer_name?: string;
   customer_whatsapp?: string;
+  whatsapp_group_name?: string | null;
   customer_segment?: string;
   is_priority_customer?: boolean;
   order_status?: string;
@@ -91,10 +93,18 @@ export const purchaseStatusOptions: { value: string; label: string }[] = [
   { value: 'UNAVAILABLE', label: 'Item Unavailable' },
 ];
 
+export type ChecklistRowDisplayStatus =
+  | 'AWAITING_DP'
+  | 'WAITING_FOR_PURCHASE'
+  | 'PURCHASED'
+  | 'SORTED'
+  | 'TIDAK_DAPAT';
+
 export interface ItemChecklistState {
   id: number;
   order_item_id: number;
   status: 'PURCHASED' | 'UNAVAILABLE' | 'WAITING_PURCHASE' | 'SORTING';
+  decision?: 'IDLE' | 'BOUGHT' | 'REJECTED';
   allocated_qty: number;
   max_qty: number;
   actual_unit_price: number;

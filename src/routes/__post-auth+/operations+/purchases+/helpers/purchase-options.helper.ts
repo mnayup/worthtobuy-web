@@ -28,11 +28,11 @@ export const loadPeriods = loadPaginatedOptions(
 );
 
 export const loadLiveShoppingPeriods = loadPaginatedOptions(
-  '/periods?status=OPEN&type=LIVE_SHOPPING',
+  '/periods?status=OPEN',
   (row) => ({
     value: row.id,
     label: `${row.name}`,
-    subLabel: `Code: ${row.code} • Live Shopping`,
+    subLabel: `Code: ${row.code} • ${row.type === 'LIVE_SHOPPING' ? 'Live Shopping' : 'Event'}`,
     raw: row,
   })
 );

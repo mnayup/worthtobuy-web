@@ -1,5 +1,36 @@
-import type { Purchase, PurchaseItem, BulkSortingLine } from '../types';
+import type {
+  Purchase,
+  PurchaseItem,
+  BulkSortingLine,
+  ChecklistRowDisplayStatus,
+} from '../types';
 import type { ItemChecklistState } from '../components/purchase-items-checklist';
+
+export function getChecklistRowDisplayStatus(
+  item: PurchaseItem,
+  state?: ItemChecklistState,
+  hasSortingLines = false
+): ChecklistRowDisplayStatus {
+  const decision =
+    state?.decision ||
+    (state?.status === 'PURCHASED' || item.status === 'PURCHASED'
+      ? 'BOUGHT'
+      : state?.status === 'UNAVAILABLE' || item.status === 'UNAVAILABLE'
+        ? 'REJECTED'
+        : 'IDLE');
+
+  if (decision === 'BOUGHT') return 'SORTED';
+  if (decision === 'REJECTED') return 'TIDAK_DAPAT';
+  if (!item.is_eligible_to_buy) return 'AWAITING_DP';
+  if (
+    item.status === 'SORTING' ||
+    state?.status === 'SORTING' ||
+    hasSortingLines
+  ) {
+    return 'PURCHASED';
+  }
+  return 'WAITING_FOR_PURCHASE';
+}
 
 export function buildInitialSortingLines(items: PurchaseItem[] = []): BulkSortingLine[] {
   const map = new Map<string, BulkSortingLine>();
@@ -55,10 +86,17 @@ export function buildInitialItemsState(
     const qty = item.quantity || 1;
     const act = Number(item.actual_price ?? item.estimated_price ?? 0);
     const est = Number(item.estimated_price ?? 0);
+    const decision: 'IDLE' | 'BOUGHT' | 'REJECTED' =
+      item.status === 'PURCHASED'
+        ? 'BOUGHT'
+        : item.status === 'UNAVAILABLE'
+          ? 'REJECTED'
+          : 'IDLE';
     initial[item.id] = {
       id: item.id,
       order_item_id: item.order_item_id || item.id,
       status: (item.status as any) || 'WAITING_PURCHASE',
+      decision,
       allocated_qty: item.status === 'UNAVAILABLE' ? 0 : item.quantity,
       max_qty: item.quantity,
       actual_unit_price: act / qty,
@@ -163,6 +201,14 @@ export function applySortingToCustomerItems(
       size: item.size || null,
     };
 
+    const existingDecision =
+      current.decision ||
+      (item.status === 'PURCHASED'
+        ? 'BOUGHT'
+        : item.status === 'UNAVAILABLE'
+          ? 'REJECTED'
+          : 'IDLE');
+
     const prodName = (item.product_name || 'Unnamed Product').trim().toLowerCase();
     const activeVar = (current.variation?.trim() || item.variation?.trim() || item.color?.trim() || 'Default').toLowerCase();
     const activeSize = (current.size?.trim() || item.size?.trim() || '-').toLowerCase();
@@ -174,15 +220,27 @@ export function applySortingToCustomerItems(
       pool.remaining = Math.max(0, pool.remaining - alloc);
       nextState[item.id] = {
         ...current,
-        allocated_qty: alloc,
-        status: alloc > 0 ? 'PURCHASED' : 'UNAVAILABLE',
+        decision: existingDecision,
+        allocated_qty: existingDecision === 'REJECTED' ? 0 : alloc > 0 ? alloc : item.quantity,
+        status:
+          existingDecision === 'BOUGHT'
+            ? 'PURCHASED'
+            : existingDecision === 'REJECTED'
+              ? 'UNAVAILABLE'
+              : 'SORTING',
         actual_unit_price: pool.unitPrice > 0 ? pool.unitPrice : current.actual_unit_price,
       };
     } else {
       nextState[item.id] = {
         ...current,
-        allocated_qty: 0,
-        status: 'UNAVAILABLE',
+        decision: existingDecision,
+        allocated_qty: existingDecision === 'REJECTED' ? 0 : item.quantity,
+        status:
+          existingDecision === 'BOUGHT'
+            ? 'PURCHASED'
+            : existingDecision === 'REJECTED'
+              ? 'UNAVAILABLE'
+              : 'SORTING',
       };
     }
   }

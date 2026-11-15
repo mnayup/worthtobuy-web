@@ -3,7 +3,12 @@ import { createPortal } from 'react-dom';
 import { Split, AlertCircle, X, Package, Check, Loader2, User } from 'lucide-react';
 import { api, errorMessage } from '~/lib/api';
 import { money } from '~/lib/format';
-import { getShipmentOrders, type Shipment } from '../types';
+import {
+  getShipmentOrders,
+  getOrderDisplayTotal,
+  isShipmentFullyPaid,
+  type Shipment,
+} from '../types';
 
 interface SplitShipmentModalProps {
   open: boolean;
@@ -37,6 +42,7 @@ export function SplitShipmentModal({
   if (!open || !shipment) return null;
 
   const customerName = shipment.customer?.full_name || shipment.customer?.fullName || '-';
+  const fullyPaid = isShipmentFullyPaid(shipment);
 
   const toggleOrderSelection = (id: number) => {
     setSelectedOrderIds((prev) =>
@@ -45,6 +51,13 @@ export function SplitShipmentModal({
   };
 
   async function handleConfirmSplit() {
+    if (!fullyPaid) {
+      setError(
+        'Split shipment tidak dapat dilakukan karena pembayaran belum terverifikasi Full Payment.'
+      );
+      return;
+    }
+
     if (selectedOrderIds.length === 0) {
       setError('Pilih minimal satu pesanan untuk dipisahkan.');
       return;
@@ -101,6 +114,15 @@ export function SplitShipmentModal({
 
         {/* Content */}
         <div className="p-6 overflow-y-auto space-y-4 text-xs text-brand-700">
+          {!fullyPaid && (
+            <div className="flex items-start gap-2.5 rounded-2xl bg-rose-50 border border-rose-200 p-3.5 text-rose-800 text-xs">
+              <AlertCircle size={16} className="text-rose-600 shrink-0 mt-0.5" />
+              <div className="flex-1 font-medium">
+                Split shipment tidak dapat diakses karena pembayaran pesanan/invoice belum terverifikasi Full Payment.
+              </div>
+            </div>
+          )}
+
           {error && (
             <div className="flex items-start gap-2.5 rounded-2xl bg-rose-50 border border-rose-200 p-3.5 text-rose-800 text-xs">
               <AlertCircle size={16} className="text-rose-600 shrink-0 mt-0.5" />
@@ -160,7 +182,7 @@ export function SplitShipmentModal({
                             {ordNum}
                           </span>
                           <span className="font-bold text-brand-900 text-xs">
-                            {money(Number(order.customer_shipping ?? order.customerShipping ?? 0))}
+                            {money(getOrderDisplayTotal(order))}
                           </span>
                         </div>
                         <p className="text-[11px] text-brand-500 mt-0.5">
@@ -214,7 +236,12 @@ export function SplitShipmentModal({
           <button
             type="button"
             onClick={handleConfirmSplit}
-            disabled={loading || selectedOrderIds.length === 0 || selectedOrderIds.length >= orders.length}
+            disabled={
+              loading ||
+              !fullyPaid ||
+              selectedOrderIds.length === 0 ||
+              selectedOrderIds.length >= orders.length
+            }
             className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-2 font-bold text-xs text-white shadow-md shadow-amber-500/20 hover:bg-amber-600 active:scale-98 transition disabled:opacity-50"
           >
             {loading ? (
