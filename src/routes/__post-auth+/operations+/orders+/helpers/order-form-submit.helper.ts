@@ -22,19 +22,34 @@ export function prepareInitialOrder(row: any) {
   const period = row.period;
 
   // Build orderBasket for multi-product editing if multiple products exist in row.items
-  const productGroups = new Map<number | string, any[]>();
+  const productGroups = new Map<string, any[]>();
   for (const it of items) {
-    const key = it.product_id || it.productId || 'none';
+    const pid = it.product_id || it.productId;
+    const key = pid
+      ? `product:${pid}`
+      : `manual:${String(it.manual_product_name || it.manualProductName || 'none').trim().toLowerCase()}__${String(it.brand_name || it.brandName || '').trim().toLowerCase()}`;
     if (!productGroups.has(key)) productGroups.set(key, []);
     productGroups.get(key)!.push(it);
   }
 
-  const orderBasket = Array.from(productGroups.entries()).map(([pid, pItems], idx) => {
+  const orderBasket = Array.from(productGroups.entries()).map(([groupKey, pItems], idx) => {
     const pFirst = pItems[0];
     const pProd = pFirst?.product;
+    const pid = pFirst?.product_id || pFirst?.productId;
+    const manualName = pFirst?.manual_product_name || pFirst?.manualProductName || '';
+    const manualBrand = pFirst?.brand_name || pFirst?.brandName || '';
+    const isLegacyUnlinkedProduct = !pid && Boolean(manualName);
+    const resolvedBasePrice = Number(
+      pProd?.selling_price ||
+        pProd?.sellingPrice ||
+        pFirst?.unit_price_foreign ||
+        pFirst?.unitPriceForeign ||
+        0
+    );
+
     return {
-      id: `basket-${pid}-${idx}`,
-      productId: pid === 'none' ? '' : pid,
+      id: `basket-${groupKey}-${idx}`,
+      productId: pid ? pid : isLegacyUnlinkedProduct ? '__NEW_PRODUCT__' : '',
       productOption: pProd
         ? {
             value: pProd.id,
@@ -45,11 +60,15 @@ export function prepareInitialOrder(row: any) {
             ]
               .filter(Boolean)
               .join(' • '),
-            price: Number(pProd.selling_price ?? pProd.sellingPrice ?? pFirst?.unit_price_foreign ?? 0),
+            price: resolvedBasePrice,
             raw: pProd,
           }
-        : undefined,
-      unitPriceForeign: Number(pProd?.selling_price ?? pProd?.sellingPrice ?? pFirst?.unit_price_foreign ?? 0),
+        : isLegacyUnlinkedProduct
+          ? { value: '__NEW_PRODUCT__', label: '+ Create / Add New Product' }
+          : undefined,
+      unitPriceForeign: resolvedBasePrice,
+      newProductName: isLegacyUnlinkedProduct ? manualName : undefined,
+      newProductBrand: isLegacyUnlinkedProduct ? manualBrand : undefined,
       variantItems: pItems.map((it: any) => ({
         variant: it.variation || it.variant || '',
         size: it.size || '',
@@ -238,6 +257,14 @@ export function prepareSubmitOrder(form: any) {
         ? entry.variantItems.filter((v: any) => Number(v.quantity) > 0)
         : [{ variant: '', size: '', quantity: 1, price: Number(entry.unitPriceForeign || 0) }];
 
+      const combinedVariants = Array.from(
+        new Set(entryVariantRows.map((v: any) => String(v.variant || '').trim()).filter(Boolean))
+      ).join(', ');
+      const combinedSizes = Array.from(
+        new Set(entryVariantRows.map((v: any) => String(v.size || '').trim()).filter(Boolean))
+      ).join(', ');
+      const newProductKey = isEntryNewProduct ? (entry.id || `new-product-${pIdx}`) : undefined;
+
       for (const vi of entryVariantRows) {
         const itemPrice =
           vi.price !== undefined && vi.price !== null
@@ -252,6 +279,8 @@ export function prepareSubmitOrder(form: any) {
                 newProductBrand: entry.newProductBrand,
                 newProductCategory: entry.newProductCategory,
                 newProductStoreLocation: entry.newProductStoreLocation,
+                newProductVariant: combinedVariants || undefined,
+                newProductSize: combinedSizes || undefined,
                 newProductBuyPrice: entry.newProductBuyPrice,
                 newProductImageUrls: entry.newProductImageUrls,
                 newProductNotes: entry.newProductNotes,
@@ -263,6 +292,7 @@ export function prepareSubmitOrder(form: any) {
 
         items.push({
           productId: isEntryNewProduct ? undefined : entryPid,
+          newProductKey,
           newProduct: itemNewProductPayload,
           manualProductName: isEntryNewProduct ? entry.newProductName?.trim() : undefined,
           brandName: isEntryNewProduct ? entry.newProductBrand?.trim() || undefined : undefined,

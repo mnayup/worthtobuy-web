@@ -43,9 +43,16 @@ export interface DatabaseBackupLog {
   created_at: string;
 }
 
+export interface ShipmentSettings {
+  shopeeStoreUrl: string;
+  shopeeStoreName?: string;
+  shopeeCheckoutInstruction?: string;
+}
+
 export interface SettingsData {
   brand: BrandSettings;
   invoice: InvoiceSettings;
+  shipment?: ShipmentSettings;
   feeRules: FeeRule[];
   feeRulesReseller?: FeeRule[];
   whatsapp_templates?: Record<string, string>;

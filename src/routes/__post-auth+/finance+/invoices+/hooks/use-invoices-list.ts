@@ -16,6 +16,7 @@ export async function invoiceListLoader(params?: {
   search?: string;
   status?: string;
   billingModel?: string;
+  tab?: string;
   overdue?: string;
   outstanding?: string;
   page?: number;
@@ -27,6 +28,7 @@ export async function invoiceListLoader(params?: {
   if (params?.search) query.set('search', params.search);
   if (params?.status) query.set('status', params.status);
   if (params?.billingModel) query.set('billingModel', params.billingModel);
+  if (params?.tab) query.set('tab', params.tab);
   if (params?.overdue === '1') query.set('overdue', '1');
   if (params?.outstanding === '1') query.set('outstanding', '1');
   const response = await api.get(`/invoices?${query}`);
@@ -70,6 +72,7 @@ export function useInvoicesList() {
         search: debouncedSearch,
         status,
         billingModel: billingModel || undefined,
+        tab: activeTab || undefined,
         overdue: searchParams.get('overdue') || undefined,
         outstanding: searchParams.get('outstanding') || undefined,
         page,
@@ -92,13 +95,14 @@ export function useInvoicesList() {
     debouncedSearch,
     status,
     billingModel,
+    activeTab,
     searchParams.get('overdue'),
     searchParams.get('outstanding'),
   ]);
 
   useEffect(() => {
     load();
-  }, [searchParams, debouncedSearch, status, billingModel, page, limit]);
+  }, [searchParams, debouncedSearch, status, billingModel, activeTab, page, limit]);
 
   const handleSortToggle = (col: SortColumn) => {
     if (sortCol === col) {
@@ -116,28 +120,8 @@ export function useInvoicesList() {
   };
 
   const sortedInvoices = useMemo(() => {
-    let list = invoices;
-    if (activeTab === 'DP') {
-      list = list.filter(
-        (inv) =>
-          inv.billingModel === 'DP' ||
-          (inv.dpAmount && Number(inv.dpAmount) > 0)
-      );
-    } else if (activeTab === 'SETTLEMENT') {
-      list = list.filter(
-        (inv) =>
-          Number(inv.paidAmount || 0) > 0 &&
-          Number(inv.outstandingAmount || 0) > 0
-      );
-    } else if (activeTab === 'PAID') {
-      list = list.filter(
-        (inv) =>
-          Number(inv.outstandingAmount || 0) === 0 &&
-          Number(inv.paidAmount || 0) > 0
-      );
-    }
-    return sortInvoices(list, sortCol, sortDir);
-  }, [invoices, activeTab, sortCol, sortDir]);
+    return sortInvoices(invoices, sortCol, sortDir);
+  }, [invoices, sortCol, sortDir]);
 
   async function removeInvoice() {
     if (!deleting) return;

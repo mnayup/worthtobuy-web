@@ -80,6 +80,10 @@ export interface Shipment {
   shipping_method?: string | null;
   shopeeUsername?: string | null;
   shopee_username?: string | null;
+  shopeeOrderNo?: string | null;
+  shopee_order_no?: string | null;
+  shopeeVariant?: string | null;
+  shopee_variant?: string | null;
   shopeeRefundAmount?: number | null;
   shopee_refund_amount?: number | null;
   proofBeforeUrl?: string | null;
@@ -114,6 +118,16 @@ export interface Shipment {
     outstanding_amount?: number;
     customerShipping?: number;
     customer_shipping?: number;
+    shippingMethod?: string | null;
+    shipping_method?: string | null;
+    shippingCourier?: string | null;
+    shipping_courier?: string | null;
+    shippingService?: string | null;
+    shipping_service?: string | null;
+    shopeeOrderNo?: string | null;
+    shopee_order_no?: string | null;
+    shopeeVariant?: string | null;
+    shopee_variant?: string | null;
     items?: ShipmentOrderItem[];
     invoiceLinks?: Array<{
       invoice?: {

@@ -1,11 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { CheckCircle2, Loader2, Archive, Package, Lock } from 'lucide-react';
+import { CheckCircle2, Loader2 } from 'lucide-react';
 import { useS3Upload } from '~/hooks/useS3Upload';
 import { money } from '~/lib/format';
 import { ProofUploadDropzone } from './ProofUploadDropzone';
 import {
   PendingProofBanner,
-  WaitingSettlementBanner,
   PaidInFullBanner,
   PAYMENT_METHODS,
 } from './PublicInvoiceProofStatusBanners';
@@ -18,6 +17,8 @@ interface Props {
   totalBill: number;
   paidAmount: number;
   outstandingAmount: number;
+  pendingTotalAmount?: number;
+  remainingToUpload?: number;
   submitting: boolean;
   onSubmitProof: (data: {
     amount: number;
@@ -25,26 +26,20 @@ interface Props {
     destinationAccount?: string;
     proofUrl: string;
     notes?: string;
-    keepItem?: boolean;
-    shippingMethod?: 'MANUAL' | 'SHOPEE';
-    shopeeUsername?: string;
   }) => Promise<boolean>;
   bankSettings: any;
   pendingPayments: any[];
   isOrdersWaitingSettlement: boolean;
-  shippingMethod?: 'MANUAL' | 'SHOPEE';
-  shopeeUsername?: string;
 }
 
 export function PublicInvoiceProofUploadForm(props: Props) {
   const {
-    invoice,
-    payments,
     currentStage,
     dpAmount,
-    totalBill,
     paidAmount,
     outstandingAmount,
+    pendingTotalAmount = 0,
+    remainingToUpload,
     submitting,
     onSubmitProof,
     bankSettings,
@@ -52,22 +47,17 @@ export function PublicInvoiceProofUploadForm(props: Props) {
     isOrdersWaitingSettlement,
   } = props;
 
-  const isFirstProof = !payments || payments.length === 0;
-  const existingKeepItem = (invoice?.orders || []).some((link: any) =>
-    (link.order?.items || []).some((it: any) => it.kept_until || it.fulfillment_status === 'KEPT')
-  );
-  const existingKeptUntil = (invoice?.orders || []).flatMap((link: any) =>
-    (link.order?.items || []).map((it: any) => it.kept_until).filter(Boolean)
-  )[0];
+  const effectiveRemaining =
+    remainingToUpload !== undefined
+      ? remainingToUpload
+      : Math.max(0, outstandingAmount - pendingTotalAmount);
 
-  const [keepItem, setKeepItem] = useState(existingKeepItem);
-
-  const isSettlement = paidAmount > 0 && isOrdersWaitingSettlement;
-  const defaultTarget = isSettlement
-    ? outstandingAmount
-    : currentStage === 'DP'
-      ? dpAmount
-      : totalBill || outstandingAmount;
+  const totalUploadedAndPaid = paidAmount + pendingTotalAmount;
+  const isSettlement = totalUploadedAndPaid > 0;
+  const defaultTarget =
+    currentStage === 'DP' && totalUploadedAndPaid < dpAmount
+      ? Math.max(0, dpAmount - totalUploadedAndPaid)
+      : effectiveRemaining;
 
   const [amountStr, setAmountStr] = useState(String(defaultTarget || ''));
   const [method, setMethod] = useState('Bank Transfer BCA');
@@ -79,7 +69,7 @@ export function PublicInvoiceProofUploadForm(props: Props) {
   const { uploadFile, isUploading, error: uploadError } = useS3Upload();
 
   useEffect(() => {
-    if (defaultTarget > 0 && !amountStr) {
+    if (defaultTarget > 0) {
       setAmountStr(String(defaultTarget));
     }
   }, [defaultTarget]);
@@ -141,9 +131,6 @@ export function PublicInvoiceProofUploadForm(props: Props) {
       destinationAccount: dest,
       proofUrl: uploadedUrl,
       notes: notes || undefined,
-      keepItem: isFirstProof ? keepItem : undefined,
-      shippingMethod: isFirstProof ? props.shippingMethod : undefined,
-      shopeeUsername: isFirstProof ? props.shopeeUsername : undefined,
     });
 
     if (success) {
@@ -157,37 +144,17 @@ export function PublicInvoiceProofUploadForm(props: Props) {
     return <PaidInFullBanner />;
   }
 
-  // 1. If customer already transferred and proof is pending verification
-  const isPendingQris = (pendingPayments || []).some((p: any) =>
-    String(p.method || '').toUpperCase().includes('QRIS')
-  );
-
-  // If there are pending non-QRIS payments (e.g. Bank Transfer) and method isn't QRIS, block.
-  // But if it's QRIS, allow multiple submit so customer can upload multiple partial QRIS proofs.
-  const hasPendingNonQris = (pendingPayments || []).some(
-    (p: any) => !String(p.method || '').toUpperCase().includes('QRIS')
-  );
-
-  if (hasPendingNonQris && !method.toUpperCase().includes('QRIS')) {
+  // Only show PendingProofBanner if total uploaded payments (paid + pending) already fulfill the full invoice total
+  if (effectiveRemaining <= 0 && pendingPayments && pendingPayments.length > 0) {
     return <PendingProofBanner pendingPayment={pendingPayments[0]} />;
-  }
-
-  // 2. If already paid (DP) but orders are not yet WAITING_SETTLEMENT
-  if (paidAmount > 0 && !isOrdersWaitingSettlement) {
-    return (
-      <WaitingSettlementBanner
-        paidAmount={paidAmount}
-        outstandingAmount={outstandingAmount}
-      />
-    );
   }
 
   const formattedAmount = amountStr ? Number(amountStr).toLocaleString('id-ID') : '';
   const title = isSettlement
-    ? 'Upload Proof of Settlement (Konfirmasi Pembayaran Pelunasan)'
+    ? 'Upload Proof of Payment / Settlement (Konfirmasi Pembayaran Lanjutan / Pelunasan)'
     : 'Upload Proof of Transfer (Konfirmasi Pembayaran)';
   const subtitle = isSettlement
-    ? 'Unggah bukti transfer pelunasan pesanan Anda. Admin kami akan segera memverifikasinya.'
+    ? 'Anda dapat mengunggah bukti pembayaran tambahan hingga seluruh total tagihan terpenuhi.'
     : 'Upload your bank transfer screenshot / receipt here. Our admin team will verify it.';
 
   return (
@@ -200,22 +167,38 @@ export function PublicInvoiceProofUploadForm(props: Props) {
       {/* If there are pending proofs, show compact notice above the upload fields */}
       {pendingPayments && pendingPayments.length > 0 && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50/80 p-4 space-y-2">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between flex-wrap gap-1.5">
             <span className="text-xs font-black text-amber-950 flex items-center gap-1.5">
               <span>⏳</span> Bukti Pembayaran Sebelumnya Menunggu Verifikasi ({pendingPayments.length})
             </span>
             <span className="text-[10px] font-bold text-amber-800 bg-amber-200/60 px-2 py-0.5 rounded-md">
-              QRIS Multiple Submit Aktif
+              Sisa Belum Diupload: {money(effectiveRemaining)}
             </span>
           </div>
           <div className="divide-y divide-amber-200/60 max-h-32 overflow-y-auto text-xs">
             {pendingPayments.map((p: any) => (
               <div key={p.id} className="py-1.5 flex items-center justify-between text-amber-900">
-                <span className="font-semibold">{p.method || 'QRIS'}: <strong>{money(Number(p.amount))}</strong></span>
+                <span className="font-semibold">
+                  {p.method || 'Transfer'}: <strong>{money(Number(p.amount))}</strong>
+                </span>
                 <span className="text-[10px] text-amber-700">Status: Menunggu Cek Admin</span>
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {paidAmount > 0 && !isOrdersWaitingSettlement && (
+        <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-3.5 text-xs text-indigo-950 flex items-center justify-between flex-wrap gap-2">
+          <div>
+            <p className="font-black">Pembayaran DP / Bertahap Diterima ({money(paidAmount)})</p>
+            <p className="text-[11px] text-indigo-800 mt-0.5">
+              Anda tetap dapat mengunggah bukti pembayaran tambahan atau pelunasan kapan saja hingga total tagihan terpenuhi.
+            </p>
+          </div>
+          <span className="text-[11px] font-black bg-white border border-indigo-200 text-indigo-800 px-2.5 py-1 rounded-lg">
+            Sisa Tagihan: {money(effectiveRemaining)}
+          </span>
         </div>
       )}
 
@@ -273,11 +256,22 @@ export function PublicInvoiceProofUploadForm(props: Props) {
                 placeholder="0"
               />
             </div>
-            {defaultTarget > 0 && (
-              <p className="text-[10px] text-brand-400 mt-1">
-                Suggested target: {money(defaultTarget)}
-              </p>
-            )}
+            <div className="flex items-center justify-between mt-1">
+              {defaultTarget > 0 && (
+                <p className="text-[10px] text-brand-500">
+                  Disarankan: <strong>{money(defaultTarget)}</strong>
+                </p>
+              )}
+              {effectiveRemaining > 0 && effectiveRemaining !== defaultTarget && (
+                <button
+                  type="button"
+                  onClick={() => setAmountStr(String(effectiveRemaining))}
+                  className="text-[10px] font-bold text-cherry-600 hover:underline cursor-pointer"
+                >
+                  Isi Pelunasan Penuh ({money(effectiveRemaining)})
+                </button>
+              )}
+            </div>
           </div>
 
           <div>
@@ -331,90 +325,13 @@ export function PublicInvoiceProofUploadForm(props: Props) {
           />
         </div>
 
-        {/* Pilihan Pengiriman / Titip Simpan (Keep Item Selection) */}
-        {isFirstProof ? (
-          <div className="rounded-2xl border border-brand-200/90 bg-brand-50/50 p-4 space-y-2.5">
-            <div>
-              <label className="block text-xs font-black text-brand-900">
-                Pilihan Pengiriman / Titip Simpan (Delivery or Storage Option) *
-              </label>
-              <p className="text-[11px] text-brand-600 mt-0.5">
-                Pilih apakah barang ingin langsung dikirim ke alamat Anda setelah tiba, atau dititip simpan di warehouse kami terlebih dahulu:
-              </p>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={() => setKeepItem(false)}
-                className={`flex items-start gap-2.5 rounded-xl border p-3 text-left transition ${
-                  !keepItem
-                    ? 'border-brand-900 bg-brand-900 text-white shadow-sm'
-                    : 'border-brand-200 bg-white text-brand-800 hover:bg-brand-50'
-                }`}
-              >
-                <Package size={18} className="shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-xs font-black">Kirim Langsung (Direct Shipment)</p>
-                  <p className={`text-[10px] mt-0.5 ${!keepItem ? 'text-brand-200' : 'text-brand-500'}`}>
-                    Barang segera dikemas & dikirim ke alamat setelah pembelanjaan tiba.
-                  </p>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setKeepItem(true)}
-                className={`flex items-start gap-2.5 rounded-xl border p-3 text-left transition ${
-                  keepItem
-                    ? 'border-brand-900 bg-brand-900 text-white shadow-sm'
-                    : 'border-brand-200 bg-white text-brand-800 hover:bg-brand-50'
-                }`}
-              >
-                <Archive size={18} className="shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-xs font-black">Titip Simpan (Keep 1 Month)</p>
-                  <p className={`text-[10px] mt-0.5 ${keepItem ? 'text-brand-200' : 'text-brand-500'}`}>
-                    Disimpan aman di warehouse kami selama 1 bulan gratis sejak pembayaran pertama.
-                  </p>
-                </div>
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="rounded-2xl border border-brand-200/90 bg-brand-50/50 p-3.5 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              {existingKeepItem ? (
-                <Archive size={18} className="text-indigo-600 shrink-0" />
-              ) : (
-                <Package size={18} className="text-brand-600 shrink-0" />
-              )}
-              <div>
-                <p className="text-xs font-bold text-brand-900">
-                  Pilihan Pengiriman:{' '}
-                  <span className="font-black text-indigo-700">
-                    {existingKeepItem ? 'Titip Simpan (Keep Items)' : 'Kirim Langsung (Direct Shipment)'}
-                  </span>
-                </p>
-                <p className="text-[10px] text-brand-500">
-                  {existingKeepItem
-                    ? `Barang dititip simpan s/d ${new Date(existingKeptUntil || Date.now() + 30 * 86400000).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}`
-                    : 'Barang akan dikirim langsung setelah pesanan selesai diproses.'}
-                </p>
-              </div>
-            </div>
-            <span className="inline-flex items-center gap-1 text-[10px] bg-brand-200/80 text-brand-700 font-bold px-2.5 py-1 rounded-lg shrink-0">
-              <Lock size={11} /> Hanya Lihat
-            </span>
-          </div>
-        )}
-
         <button
           type="submit"
           disabled={submitting || isUploading || !uploadedUrl}
           className={
             'w-full rounded-2xl bg-cherry-600 py-3 px-4 text-xs font-black ' +
             'text-white hover:bg-cherry-700 disabled:opacity-50 transition ' +
-            'shadow-sm flex items-center justify-center gap-2'
+            'shadow-sm flex items-center justify-center gap-2 cursor-pointer'
           }
         >
           {submitting || isUploading ? (
@@ -426,7 +343,7 @@ export function PublicInvoiceProofUploadForm(props: Props) {
             <>
               <CheckCircle2 size={16} />
               {isSettlement
-                ? 'Submit Proof of Settlement (Kirim Bukti Pelunasan)'
+                ? 'Submit Proof of Payment (Kirim Bukti Pembayaran)'
                 : 'Submit Proof of Transfer (Kirim Bukti Pembayaran)'}
             </>
           )}

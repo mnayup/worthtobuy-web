@@ -9,7 +9,7 @@ export interface LabelItem {
 export interface ShippingLabelSheet {
   sheetIndex: number;
   totalSheets: number;
-  orderNumber: string;
+  orderNumber?: string;
   shipmentId: number;
   recipientName: string;
   recipientPhone: string;
@@ -86,41 +86,47 @@ export function printShippingLabels(
           .recipient-phone { font-size: 12.5px; font-weight: 900; color: #000; }
           .recipient-address { font-size: 11px; font-weight: 800; line-height: 1.25; margin-top: 2px; color: #000; }
           .sender-info { font-size: 10.5px; font-weight: 800; line-height: 1.25; color: #000; }
-          .items-title { font-size: 11px; font-weight: 900; margin-bottom: 3px;
-            border-bottom: 1.5px solid #000; padding-bottom: 2px; color: #000; }
-          table { width: 100%; border-collapse: collapse; font-size: 10.5px; font-weight: 800; color: #000; }
-          th { text-align: left; border-bottom: 1.5px solid #000; padding: 2px 0;
-            font-size: 9.5px; font-weight: 900; text-transform: uppercase; color: #000; }
-          td { padding: 2.5px 0; border-bottom: 1px dotted #666; vertical-align: top; font-weight: 800; color: #000; }
-          .qty-col { text-align: center; width: 32px; font-size: 12px; font-weight: 900; color: #000; }
+          .items-title { font-size: 10.5px; font-weight: 900; margin-bottom: 2px;
+            border-bottom: 1.5px solid #000; padding-bottom: 1.5px; color: #000; }
+          table { width: 100%; border-collapse: collapse; font-size: 9.5px; font-weight: 800; color: #000; }
+          th { text-align: left; border-bottom: 1.5px solid #000; padding: 1.5px 0;
+            font-size: 9px; font-weight: 900; text-transform: uppercase; color: #000; }
+          td { padding: 1.5px 0; border-bottom: 1px dotted #888; vertical-align: top; font-weight: 800; color: #000; line-height: 1.2; }
+          .qty-col { text-align: center; width: 28px; font-size: 11px; font-weight: 900; color: #000; }
 
           .unboxing-warning {
-            border: 2.5px solid #000; border-radius: 5px; padding: 6px 6px;
-            text-align: center; background: #fff; margin-top: auto; margin-bottom: 4px;
+            border: 2px solid #000; border-radius: 4px; padding: 3px 5px;
+            text-align: center; background: #fff; margin-top: 4px; margin-bottom: 2px;
+            flex-shrink: 0;
           }
           .unboxing-title {
-            font-size: 12px; font-weight: 900; color: #000; margin-bottom: 3px; line-height: 1.25;
+            font-size: 10px; font-weight: 900; color: #000; margin-bottom: 2px; line-height: 1.2;
             letter-spacing: 0.2px;
           }
           .unboxing-desc {
-            font-size: 9.8px; font-weight: 800; color: #000; line-height: 1.3;
+            font-size: 8.5px; font-weight: 800; color: #000; line-height: 1.2;
           }
 
           .footer { border-top: 1.5px solid #000; padding-top: 2.5px;
-            display: flex; justify-content: space-between; font-size: 9.5px; font-weight: 900; color: #000; }
+            display: flex; justify-content: space-between; font-size: 9.5px; font-weight: 900; color: #000; flex-shrink: 0; }
         </style>
       </head>
       <body>
         ${sheets
-          .map(
-            (sheet) => `
+          .map((sheet) => {
+            const isFirstPage = sheet.sheetIndex === 1;
+            const isLastPage = sheet.sheetIndex === sheet.totalSheets;
+
+            return `
           <div class="label-sheet">
             <div class="header">
               <div class="brand">WORTHTOBUY</div>
               <div class="badge">LABEL ${sheet.sheetIndex} / ${sheet.totalSheets}</div>
             </div>
+            ${
+              isFirstPage
+                ? `
             <div class="meta-row">
-              <span>Order: <strong>${sheet.orderNumber}</strong></span>
               <span>Shipment: <strong>#${sheet.shipmentId}</strong></span>
             </div>
 
@@ -155,6 +161,9 @@ export function printShippingLabels(
             </div>
             `
             }
+            `
+                : ''
+            }
 
             <div style="flex: 1; overflow: hidden; margin-bottom: 3px;">
               <div class="items-title">
@@ -187,13 +196,16 @@ export function printShippingLabels(
             </div>
 
             ${
-              sheet.notes
+              sheet.notes && isFirstPage && !sheet.notes.startsWith('Item to pack:')
                 ? `<div style="font-size: 8px; color: #555; margin-bottom: 3px;">` +
                   `<strong>Catatan:</strong> ${sheet.notes}</div>`
                 : ''
             }
 
-            <!-- Wajib Video Unboxing Footer Warning -->
+            ${
+              isLastPage
+                ? `
+            <!-- Wajib Video Unboxing Footer Warning (Only on last page) -->
             <div class="unboxing-warning">
               <div class="unboxing-title"><u>WAJIB VIDEO UNBOXING. TIDAK TERIMA COMPLAIN TANPA VIDEO UNBOXING.</u></div>
               <div class="unboxing-desc">
@@ -202,14 +214,17 @@ export function printShippingLabels(
                 Terimakasih atas ordernya. Ditunggu next ordernya yaa ❤️
               </div>
             </div>
+            `
+                : ''
+            }
 
             <div class="footer">
               <span>WORTH TO BUY JASTIP SERVICE</span>
               <span>${sheet.sheetIndex} OF ${sheet.totalSheets}</span>
             </div>
           </div>
-        `
-          )
+        `;
+          })
           .join('')}
       </body>
     </html>

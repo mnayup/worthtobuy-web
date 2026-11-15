@@ -9,7 +9,7 @@ import {
 } from '../helpers/shipping-label-printer.helper';
 
 interface ShippingLabelPreviewProps {
-  orderNumber: string;
+  orderNumber?: string;
   shipmentId: number;
   recipientName: string;
   recipientPhone: string;
@@ -39,7 +39,9 @@ export function ShippingLabelPreview({
 }: ShippingLabelPreviewProps) {
   const [activeSheetIndex, setActiveSheetIndex] = useState(0);
   const [itemsPerSheet, setItemsPerSheet] = useState<number>(() => {
-    return items.length > 4 ? 3 : Math.max(1, items.length);
+    // Page 1 with recipient & sender addresses can comfortably fit up to 6 items.
+    // If more than 6 items, split to next page so items are never cut off.
+    return items.length <= 6 ? items.length : 6;
   });
   const [senderInfo, setSenderInfo] = useState<{ name: string; phone: string }>({
     name: propSenderName || 'Worthtobuy Official',
@@ -220,56 +222,57 @@ export function ShippingLabelPreview({
             </span>
           </div>
 
-          <div className="flex justify-between text-xs font-extrabold text-slate-900">
-            <span>
-              Order: <strong className="font-black text-slate-950">{orderNumber}</strong>
-            </span>
-            <span>
-              Shipment: <strong className="font-black text-slate-950">#{shipmentId}</strong>
-            </span>
-          </div>
-
-          {/* Courier Box on Label (Omitted on Shopee) */}
-          {isShopee ? (
-            <div className="rounded border-2 border-amber-600 bg-amber-50 px-2.5 py-2 flex items-center justify-between">
-              <span className="text-[10px] font-black uppercase text-amber-800 tracking-wider">
-                Metode Pengiriman
-              </span>
-              <span className="text-xs font-black text-amber-900 tracking-wide">
-                Checkout Shopee (Packing List)
-              </span>
-            </div>
-          ) : (
+          {currentSheet.sheetIndex === 1 && (
             <>
-              <div className="rounded border-2 border-slate-900 bg-slate-50 px-2.5 py-2 flex items-center justify-between">
-                <span className="text-[10px] font-black uppercase text-slate-900 tracking-wider">
-                  Ekspedisi / Kurir
-                </span>
-                <span className="text-sm font-black text-slate-950 tracking-wide">
-                  {courier || 'JNE'}{serviceType ? ` • ${serviceType}` : ''}
+              <div className="flex justify-between text-xs font-extrabold text-slate-900">
+                <span>
+                  Shipment: <strong className="font-black text-slate-950">#{shipmentId}</strong>
                 </span>
               </div>
 
-              {/* Recipient Box */}
-              <div className="rounded border-2 border-slate-900 p-2.5 space-y-0.5">
-                <span className="text-[10px] font-black text-slate-800 uppercase tracking-wider block">
-                  Penerima / Recipient
-                </span>
-                <div className="font-black text-slate-950 text-sm">{recipientName}</div>
-                <div className="font-black text-slate-900 text-xs">{recipientPhone}</div>
-                <div className="text-xs font-bold text-slate-900 leading-snug pt-1">
-                  {recipientAddress || '-'}
+              {/* Courier Box on Label (Omitted on Shopee) */}
+              {isShopee ? (
+                <div className="rounded border-2 border-amber-600 bg-amber-50 px-2.5 py-2 flex items-center justify-between">
+                  <span className="text-[10px] font-black uppercase text-amber-800 tracking-wider">
+                    Metode Pengiriman
+                  </span>
+                  <span className="text-xs font-black text-amber-900 tracking-wide">
+                    Checkout Shopee (Packing List)
+                  </span>
                 </div>
-              </div>
+              ) : (
+                <>
+                  <div className="rounded border-2 border-slate-900 bg-slate-50 px-2.5 py-2 flex items-center justify-between">
+                    <span className="text-[10px] font-black uppercase text-slate-900 tracking-wider">
+                      Ekspedisi / Kurir
+                    </span>
+                    <span className="text-sm font-black text-slate-950 tracking-wide">
+                      {courier || 'JNE'}{serviceType ? ` • ${serviceType}` : ''}
+                    </span>
+                  </div>
 
-              {/* Sender Box */}
-              <div className="rounded border-2 border-slate-900 bg-slate-50 p-2 text-[11px] font-extrabold text-slate-900">
-                <span className="font-black text-slate-800 uppercase tracking-wider block text-[10px]">
-                  Pengirim / Sender
-                </span>
-                <span className="font-black text-slate-950">{senderInfo.name}</span> •{' '}
-                {senderInfo.phone} (Jakarta)
-              </div>
+                  {/* Recipient Box */}
+                  <div className="rounded border-2 border-slate-900 p-2.5 space-y-0.5">
+                    <span className="text-[10px] font-black text-slate-800 uppercase tracking-wider block">
+                      Penerima / Recipient
+                    </span>
+                    <div className="font-black text-slate-950 text-sm">{recipientName}</div>
+                    <div className="font-black text-slate-900 text-xs">{recipientPhone}</div>
+                    <div className="text-xs font-bold text-slate-900 leading-snug pt-1">
+                      {recipientAddress || '-'}
+                    </div>
+                  </div>
+
+                  {/* Sender Box */}
+                  <div className="rounded border-2 border-slate-900 bg-slate-50 p-2 text-[11px] font-extrabold text-slate-900">
+                    <span className="font-black text-slate-800 uppercase tracking-wider block text-[10px]">
+                      Pengirim / Sender
+                    </span>
+                    <span className="font-black text-slate-950">{senderInfo.name}</span> •{' '}
+                    {senderInfo.phone} (Jakarta)
+                  </div>
+                </>
+              )}
             </>
           )}
 
@@ -301,7 +304,7 @@ export function ShippingLabelPreview({
             </div>
           </div>
 
-          {notes && (
+          {notes && currentSheet.sheetIndex === 1 && !notes.startsWith('Item to pack:') && (
             <div
               className={
                 'text-[11px] font-bold text-slate-900 bg-amber-50 p-1.5 rounded ' +
@@ -312,17 +315,19 @@ export function ShippingLabelPreview({
             </div>
           )}
 
-          {/* Wajib Video Unboxing Warning Box */}
-          <div className="rounded-md border-[2.5px] border-slate-950 p-2.5 text-center bg-white space-y-1.5 shadow-xs mt-auto">
-            <div className="text-xs font-black tracking-tight text-slate-950 uppercase leading-snug">
-              <u>WAJIB VIDEO UNBOXING. TIDAK TERIMA COMPLAIN TANPA VIDEO UNBOXING.</u>
+          {/* Wajib Video Unboxing Warning Box (Only on last page) */}
+          {currentSheet.sheetIndex === currentSheet.totalSheets && (
+            <div className="rounded-md border-[2.5px] border-slate-950 p-2.5 text-center bg-white space-y-1.5 shadow-xs mt-auto">
+              <div className="text-xs font-black tracking-tight text-slate-950 uppercase leading-snug">
+                <u>WAJIB VIDEO UNBOXING. TIDAK TERIMA COMPLAIN TANPA VIDEO UNBOXING.</u>
+              </div>
+              <div className="text-[10.5px] font-extrabold text-slate-950 leading-snug space-y-0.5">
+                <div>Rekam jelas proses sebelum membuka paket hingga kelihatan barang yang diterima. Video tidak putus-putus (no edit).</div>
+                <div>Max complain 1x24 jam setelah barang diterima.</div>
+                <div className="pt-0.5">Terimakasih atas ordernya. Ditunggu next ordernya yaa ❤️</div>
+              </div>
             </div>
-            <div className="text-[10.5px] font-extrabold text-slate-950 leading-snug space-y-0.5">
-              <div>Rekam jelas proses sebelum membuka paket hingga kelihatan barang yang diterima. Video tidak putus-putus (no edit).</div>
-              <div>Max complain 1x24 jam setelah barang diterima.</div>
-              <div className="pt-0.5">Terimakasih atas ordernya. Ditunggu next ordernya yaa ❤️</div>
-            </div>
-          </div>
+          )}
 
           {/* Footer Barcode look */}
           <div

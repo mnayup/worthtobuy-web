@@ -37,6 +37,7 @@ export function PackingModal({
   const [customCourier, setCustomCourier] = useState('');
   const [serviceType, setServiceType] = useState('Regular (REG)');
   const [trackingNumber, setTrackingNumber] = useState('');
+  const [shopeeVariant, setShopeeVariant] = useState('');
   const [shopeeRefundAmount, setShopeeRefundAmount] = useState('');
   const [shippingCounters, setShippingCounters] = useState<ShippingCounter[]>([]);
   const [shippingCounterId, setShippingCounterId] = useState<number | null>(null);
@@ -59,13 +60,43 @@ export function PackingModal({
 
   useEffect(() => {
     if (open && shipment) {
+      const orders = getShipmentOrders(shipment);
+      const firstOrd = orders[0] || shipment.order;
       setAddress(shipment.address || shipment.customer?.address || '');
       setNotes(shipment.notes || '');
       setProofBeforeUrl(shipment.proof_before_url || shipment.proofBeforeUrl || '');
       setProofUrl(shipment.proof_url || shipment.proofUrl || '');
-      setCourier(shipment.courier || 'JNE');
-      setServiceType(shipment.service_type || shipment.serviceType || 'Regular (REG)');
-      setTrackingNumber(shipment.tracking_number || shipment.trackingNumber || '');
+      const initialCourier =
+        shipment.courier ||
+        firstOrd?.shipping_courier ||
+        firstOrd?.shippingCourier ||
+        ((shipment.shipping_method || shipment.shippingMethod || firstOrd?.shipping_method) === 'SHOPEE'
+          ? 'Shopee (Checkout Shopee)'
+          : 'JNE');
+      setCourier(initialCourier);
+      setServiceType(
+        shipment.service_type ||
+          shipment.serviceType ||
+          firstOrd?.shipping_service ||
+          firstOrd?.shippingService ||
+          'Regular (REG)'
+      );
+      setTrackingNumber(
+        shipment.tracking_number ||
+          shipment.trackingNumber ||
+          shipment.shopee_order_no ||
+          shipment.shopeeOrderNo ||
+          firstOrd?.shopee_order_no ||
+          firstOrd?.shopeeOrderNo ||
+          ''
+      );
+      setShopeeVariant(
+        shipment.shopee_variant ||
+          shipment.shopeeVariant ||
+          firstOrd?.shopee_variant ||
+          firstOrd?.shopeeVariant ||
+          ''
+      );
       const rawShopeeRefund = shipment.shopee_refund_amount ?? shipment.shopeeRefundAmount;
       setShopeeRefundAmount(
         rawShopeeRefund !== null && rawShopeeRefund !== undefined ? String(rawShopeeRefund) : ''
@@ -138,6 +169,10 @@ export function PackingModal({
         shipping_method: 'SHOPEE',
         trackingNumber: trackingNumber.trim() || null,
         tracking_number: trackingNumber.trim() || null,
+        shopeeOrderNo: trackingNumber.trim() || null,
+        shopee_order_no: trackingNumber.trim() || null,
+        shopeeVariant: shopeeVariant.trim() || null,
+        shopee_variant: shopeeVariant.trim() || null,
         shopeeRefundAmount: Number(shopeeRefundAmount || 0),
         shopee_refund_amount: Number(shopeeRefundAmount || 0),
         shippingCounterId: shippingCounterId || null,
@@ -145,7 +180,7 @@ export function PackingModal({
         serviceType: serviceType.trim() || 'Checkout Shopee',
         notes: notes.trim() || null,
       });
-      setShopeeSavedMsg('✓ No. Pesanan Shopee & Nominal Refund berhasil disimpan!');
+      setShopeeSavedMsg('✓ No. Pesanan Shopee, Variant Etalase & Nominal Refund berhasil disimpan!');
       onSaved();
     } catch (caught) {
       setError(errorMessage(caught));
@@ -191,8 +226,12 @@ export function PackingModal({
           ? {
               trackingNumber: trackingNumber.trim(),
               tracking_number: trackingNumber.trim(),
+              shopeeOrderNo: trackingNumber.trim(),
+              shopee_order_no: trackingNumber.trim(),
             }
           : {}),
+        shopeeVariant: isShopee ? shopeeVariant.trim() || null : null,
+        shopee_variant: isShopee ? shopeeVariant.trim() || null : null,
         shopeeRefundAmount: isShopee ? Number(shopeeRefundAmount || 0) : null,
         shopee_refund_amount: isShopee ? Number(shopeeRefundAmount || 0) : null,
         shippingCounterId: shippingCounterId || null,
@@ -366,7 +405,7 @@ export function PackingModal({
                   Masukkan Nomor Pesanan / Resi Shopee dan nominal dana yang harus di-refund ke customer. Anda dapat langsung menyimpan data ini meskipun belum klik tombol Selesai Packing.
                 </p>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
                   <div>
                     <label className="text-[10px] font-bold uppercase text-orange-900 block mb-1">
                       No. Pesanan Shopee / Resi
@@ -378,6 +417,22 @@ export function PackingModal({
                       value={trackingNumber}
                       onChange={(e) => {
                         setTrackingNumber(e.target.value);
+                        setShopeeSavedMsg('');
+                      }}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-[10px] font-bold uppercase text-orange-900 block mb-1">
+                      Variant Etalase (Opsional)
+                    </label>
+                    <input
+                      type="text"
+                      className="input !h-9 text-xs font-bold !border-orange-300 focus:!border-orange-500 bg-white"
+                      placeholder="Contoh: Etalase 50k / Varian Nominal"
+                      value={shopeeVariant}
+                      onChange={(e) => {
+                        setShopeeVariant(e.target.value);
                         setShopeeSavedMsg('');
                       }}
                     />

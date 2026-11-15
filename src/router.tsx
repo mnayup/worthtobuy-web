@@ -12,6 +12,7 @@ import PublicEventsRoute from '~/routes/__public+/events+';
 import PublicReadyStockRoute from '~/routes/__public+/ready-stock+';
 import PublicTrackingRoute from '~/routes/__public+/track+';
 import PublicInvoiceViewRoute from '~/routes/__public+/invoice+';
+import PublicCekOngkirRoute from '~/routes/__public+/cek-ongkir+';
 
 // Route modules
 import LoginRoute from '~/routes/__pre-auth+/login+';
@@ -84,6 +85,10 @@ export const router = createBrowserRouter([
       {
         path: '/invoices/view/:invoiceNumber',
         element: <PublicInvoiceViewRoute />,
+      },
+      {
+        path: '/cek-ongkir',
+        element: <PublicCekOngkirRoute />,
       },
     ],
   },

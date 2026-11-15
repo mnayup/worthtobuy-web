@@ -53,8 +53,6 @@ export default function PublicInvoiceViewRoute() {
     );
   }
 
-  const isFirstProof = !d.payments || d.payments.length === 0;
-
   return (
     <div className="mx-auto max-w-4xl px-4 py-6 sm:py-10 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -162,12 +160,22 @@ export default function PublicInvoiceViewRoute() {
         />
       </div>
 
-      {/* 4. Shipment Method Selection (Manual Shipment vs Kirim via Shopee) */}
+      {/* 4. Merged Delivery/Storage Option & Shipment Method Selection */}
       <PublicInvoiceShippingMethodCard
-        currentMethod={d.shippingMethod}
-        currentShopeeUsername={d.shopeeUsername}
-        isFirstProof={isFirstProof}
-        onUpdateShippingMethod={d.updateShippingMethod}
+        invoiceNumber={d.invoice?.invoice_number || d.invoice?.invoiceNumber || ''}
+        savedKeepItem={d.existingKeepItem}
+        existingKeptUntil={d.existingKeptUntil}
+        savedMethod={d.shippingMethod}
+        savedCourier={d.shippingCourier}
+        savedService={d.shippingService}
+        savedShopeeOrderNo={d.shopeeOrderNo}
+        savedShopeeVariant={d.shopeeVariant}
+        draftPrefs={d.draftPrefs}
+        onChangeDraftPrefs={d.setDraftPrefs}
+        shipmentSettings={d.shipmentSettings}
+        shippingCounters={d.shippingCounters}
+        isLocked={d.isShipmentLocked}
+        onSavePreferences={d.updateShippingMethod}
       />
 
       {/* 5. Proof of Transfer Upload Form */}
@@ -179,13 +187,13 @@ export default function PublicInvoiceViewRoute() {
         totalBill={d.totalBill}
         paidAmount={d.paidAmount}
         outstandingAmount={d.outstandingAmount}
+        pendingTotalAmount={d.pendingTotalAmount}
+        remainingToUpload={d.remainingToUpload}
         submitting={d.submitting}
         onSubmitProof={d.submitProof}
         bankSettings={d.bankSettings}
         pendingPayments={d.pendingPayments}
         isOrdersWaitingSettlement={d.isOrdersWaitingSettlement}
-        shippingMethod={d.shippingMethod}
-        shopeeUsername={d.shopeeUsername}
       />
 
       {/* 5. Payment & Verification History */}

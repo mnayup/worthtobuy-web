@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
-import { Save, Building2, ReceiptText, Database, Calculator, MessageSquare } from 'lucide-react';
+import { Save, Building2, ReceiptText, Database, Calculator, MessageSquare, Truck } from 'lucide-react';
 import { api } from '~/lib/api';
 import { PageHeader } from '~/components/PageHeader';
 import { Toast } from '~/components/Toast';
-import type { SettingsData, BrandSettings, InvoiceSettings, FeeRule } from './types';
+import type { SettingsData, BrandSettings, InvoiceSettings, ShipmentSettings, FeeRule } from './types';
 import { useSystemSettings, saveSettingsAction } from './hooks/use-system-settings';
 import { SettingsBrandSection } from './components/settings-brand-section';
 import { SettingsInvoiceSection } from './components/settings-invoice-section';
+import { SettingsShipmentSection } from './components/settings-shipment-section';
 import { SettingsFeeScheduleSection } from './components/settings-fee-schedule-section';
 import { SettingsBackupSection } from './components/settings-backup-section';
 import { SettingsWhatsappSection } from './components/settings-whatsapp-section';
@@ -19,6 +20,7 @@ export async function loader(): Promise<SettingsData> {
 export async function action(data: {
   brand: BrandSettings;
   invoice: InvoiceSettings;
+  shipment?: ShipmentSettings;
   feeRulesCustomer: FeeRule[];
   feeRulesReseller: FeeRule[];
   whatsappTemplates?: Record<string, string>;
@@ -26,11 +28,12 @@ export async function action(data: {
   return saveSettingsAction(data);
 }
 
-type SettingsTab = 'brand' | 'invoice' | 'backup' | 'fees' | 'whatsapp';
+type SettingsTab = 'brand' | 'invoice' | 'shipment' | 'backup' | 'fees' | 'whatsapp';
 
 const TABS: { id: SettingsTab; label: string; icon: React.ComponentType<{ size?: number; className?: string }> }[] = [
   { id: 'brand', label: 'Brand & Public Identity', icon: Building2 },
   { id: 'invoice', label: 'Invoice Settings', icon: ReceiptText },
+  { id: 'shipment', label: 'Shipment Settings', icon: Truck },
   { id: 'whatsapp', label: 'WhatsApp Templates', icon: MessageSquare },
   { id: 'backup', label: 'Database Backup & Restore', icon: Database },
   { id: 'fees', label: 'Concierge Fee Schedule', icon: Calculator },
@@ -44,6 +47,8 @@ export default function SettingsRoute() {
     setBrand,
     invoice,
     setInvoice,
+    shipment,
+    setShipment,
     whatsappTemplates,
     setWhatsappTemplates,
     backupLogs,
@@ -144,6 +149,12 @@ export default function SettingsRoute() {
           {activeTab === 'invoice' && (
             <div className="space-y-6">
               <SettingsInvoiceSection invoice={invoice} setInvoice={setInvoice} />
+            </div>
+          )}
+
+          {activeTab === 'shipment' && (
+            <div className="space-y-6">
+              <SettingsShipmentSection shipment={shipment} setShipment={setShipment} />
             </div>
           )}
 

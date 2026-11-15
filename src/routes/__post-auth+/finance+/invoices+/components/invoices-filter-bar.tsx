@@ -25,7 +25,6 @@ interface InvoicesFilterBarProps {
 const TABS = [
   { id: 'ALL', label: 'All Invoices' },
   { id: 'DP', label: 'Pre-Order (DP)' },
-  { id: 'SETTLEMENT', label: 'Waiting Settlement' },
   { id: 'PAID', label: 'Paid' },
 ];
 

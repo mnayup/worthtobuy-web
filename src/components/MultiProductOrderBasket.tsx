@@ -105,6 +105,8 @@ export function MultiProductOrderBasket({
           productId_option: entry.productOption,
           unitPriceForeign: entry.unitPriceForeign,
           selectedProduct: entry.productOption?.raw,
+          newProductName: entry.newProductName,
+          newProductImageUrls: entry.newProductImageUrls,
         };
 
         return (

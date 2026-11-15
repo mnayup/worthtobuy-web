@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { api, errorMessage } from '~/lib/api';
 import { number } from '~/lib/format';
-import type { BrandSettings, FeeRule, InvoiceSettings, SettingsData, DatabaseBackupLog } from '../types';
+import type { BrandSettings, FeeRule, InvoiceSettings, ShipmentSettings, SettingsData, DatabaseBackupLog } from '../types';
 
 export const defaultCustomerRules: FeeRule[] = [
   { id: 'fee-01', label: '≤ Rp10.000', min: 0, max: 10000, type: 'FIXED', value: 3000, active: true },
@@ -52,11 +52,19 @@ export const invoiceDefaults: InvoiceSettings = {
   qrisImageUrl: '',
 };
 
+export const shipmentDefaults: ShipmentSettings = {
+  shopeeStoreUrl: 'https://shopee.co.id',
+  shopeeStoreName: 'WORTHTOBUY Official Shopee',
+  shopeeCheckoutInstruction:
+    'Silakan klik link Toko Shopee di bawah ini untuk melakukan checkout agar mendapatkan promo Gratis Ongkir Shopee, kemudian masukkan Nomor Pesanan Shopee beserta Varian Etalase yang Anda pilih.',
+};
+
 import { DEFAULT_WHATSAPP_TEMPLATES } from '~/routes/__post-auth+/finance+/invoices+/helpers/invoice-helpers';
 
 export async function saveSettingsAction(data: {
   brand: BrandSettings;
   invoice: InvoiceSettings;
+  shipment?: ShipmentSettings;
   feeRulesCustomer: FeeRule[];
   feeRulesReseller: FeeRule[];
   whatsappTemplates?: Record<string, string>;
@@ -84,6 +92,10 @@ export async function saveSettingsAction(data: {
     api.put('/settings/feeRulesReseller', { value: normalizedReseller }),
   ];
 
+  if (data.shipment) {
+    promises.push(api.put('/settings/shipment', { value: data.shipment }));
+  }
+
   if (data.whatsappTemplates) {
     promises.push(api.put('/settings/whatsapp_templates', { value: data.whatsappTemplates }));
   }
@@ -99,6 +111,7 @@ export async function saveSettingsAction(data: {
 export function useSystemSettings() {
   const [brand, setBrand] = useState(brandDefaults);
   const [invoice, setInvoice] = useState(invoiceDefaults);
+  const [shipment, setShipment] = useState(shipmentDefaults);
   const [whatsappTemplates, setWhatsappTemplates] = useState<Record<string, string>>(DEFAULT_WHATSAPP_TEMPLATES);
   const [feeTab, setFeeTab] = useState<'customer' | 'reseller'>('customer');
   const [feeRulesCustomer, setFeeRulesCustomer] = useState<FeeRule[]>(defaultCustomerRules);
@@ -133,6 +146,7 @@ export function useSystemSettings() {
         const data: SettingsData = res.data;
         setBrand({ ...brandDefaults, ...(data.brand || {}) });
         setInvoice({ ...invoiceDefaults, ...(data.invoice || {}) });
+        setShipment({ ...shipmentDefaults, ...(data.shipment || {}) });
         if (data.whatsapp_templates && typeof data.whatsapp_templates === 'object') {
           setWhatsappTemplates((prev) => ({
             ...prev,
@@ -318,6 +332,7 @@ export function useSystemSettings() {
       const result = await saveSettingsAction({
         brand,
         invoice,
+        shipment,
         feeRulesCustomer,
         feeRulesReseller,
         whatsappTemplates,
@@ -337,6 +352,8 @@ export function useSystemSettings() {
     setBrand,
     invoice,
     setInvoice,
+    shipment,
+    setShipment,
     whatsappTemplates,
     setWhatsappTemplates,
     backupLogs,
