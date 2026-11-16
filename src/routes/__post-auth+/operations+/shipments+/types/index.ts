@@ -237,7 +237,7 @@ export function getShipmentOrderNumbers(shipment?: Shipment | null): string[] {
 export function isSingleOrderFullyPaid(order?: Shipment['order'] | null): boolean {
   if (!order) return false;
 
-  if (['NEW', 'WAITING_DP', 'DP_RECEIVED', 'CANCELLED'].includes(order.status || '')) {
+  if (['CANCELLED'].includes(order.status || '')) {
     return false;
   }
 
@@ -262,6 +262,11 @@ export function isSingleOrderFullyPaid(order?: Shipment['order'] | null): boolea
         (invTotal <= 0 || invPaid >= invTotal)
       );
     });
+  }
+
+  // Standalone order (not linked to an active invoice)
+  if (['NEW', 'WAITING_DP', 'DP_RECEIVED'].includes(order.status || '')) {
+    return false;
   }
 
   const totalBill = Number(order.total_bill ?? order.totalBill ?? 0);
