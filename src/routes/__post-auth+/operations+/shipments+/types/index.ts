@@ -164,6 +164,8 @@ export interface Shipment {
         paid_amount?: number;
         totalBill?: number;
         total_bill?: number;
+        depositAmount?: number;
+        deposit_amount?: number;
         payments?: ShipmentPayment[];
       };
     }>;
@@ -177,6 +179,8 @@ export interface Shipment {
         outstanding_amount?: number;
         paidAmount?: number;
         paid_amount?: number;
+        depositAmount?: number;
+        deposit_amount?: number;
         totalBill?: number;
         total_bill?: number;
         payments?: ShipmentPayment[];
@@ -249,7 +253,9 @@ export function isSingleOrderFullyPaid(order?: Shipment['order'] | null): boolea
     return activeInvoices.every((inv) => {
       const invOutstanding = Number(inv.outstanding_amount ?? inv.outstandingAmount ?? 0);
       const invTotal = Number(inv.total_bill ?? inv.totalBill ?? 0);
-      const invPaid = Number(inv.paid_amount ?? inv.paidAmount ?? 0);
+      const invPaid =
+        Number(inv.paid_amount ?? inv.paidAmount ?? 0) +
+        Number(inv.deposit_amount ?? inv.depositAmount ?? 0);
       return (
         ['PAID', 'OVERPAID', 'REFUND_DUE'].includes(inv.status) &&
         invOutstanding <= 0 &&
