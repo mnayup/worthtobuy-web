@@ -13,13 +13,17 @@ export function getChecklistRowDisplayStatus(
 ): ChecklistRowDisplayStatus {
   const decision =
     state?.decision ||
+    item.decision ||
     (state?.status === 'PURCHASED' || item.status === 'PURCHASED'
       ? 'BOUGHT'
       : state?.status === 'UNAVAILABLE' || item.status === 'UNAVAILABLE'
-        ? 'REJECTED'
+        ? item.purchase_notes === 'CANCEL_TO_STOCK'
+          ? 'CANCELLED'
+          : 'REJECTED'
         : 'IDLE');
 
   if (decision === 'BOUGHT') return 'SORTED';
+  if (decision === 'CANCELLED') return 'CANCELLED';
   if (decision === 'REJECTED') return 'TIDAK_DAPAT';
   if (!item.is_eligible_to_buy) return 'AWAITING_DP';
   if (
@@ -86,12 +90,15 @@ export function buildInitialItemsState(
     const qty = item.quantity || 1;
     const act = Number(item.actual_price ?? item.estimated_price ?? 0);
     const est = Number(item.estimated_price ?? 0);
-    const decision: 'IDLE' | 'BOUGHT' | 'REJECTED' =
-      item.status === 'PURCHASED'
+    const decision: 'IDLE' | 'BOUGHT' | 'REJECTED' | 'CANCELLED' =
+      item.decision ||
+      (item.status === 'PURCHASED'
         ? 'BOUGHT'
         : item.status === 'UNAVAILABLE'
-          ? 'REJECTED'
-          : 'IDLE';
+          ? item.purchase_notes === 'CANCEL_TO_STOCK'
+            ? 'CANCELLED'
+            : 'REJECTED'
+          : 'IDLE');
     initial[item.id] = {
       id: item.id,
       order_item_id: item.order_item_id || item.id,
@@ -99,7 +106,7 @@ export function buildInitialItemsState(
       decision,
       allocated_qty: item.status === 'UNAVAILABLE' ? 0 : item.quantity,
       max_qty: item.quantity,
-      actual_unit_price: act / qty,
+      actual_unit_price: act > 0 ? act / qty : est / qty,
       estimated_unit_price: est / qty,
       kept_until: item.kept_until || null,
       variation: item.variation || null,
@@ -203,11 +210,17 @@ export function applySortingToCustomerItems(
 
     const existingDecision =
       current.decision ||
+      item.decision ||
       (item.status === 'PURCHASED'
         ? 'BOUGHT'
         : item.status === 'UNAVAILABLE'
-          ? 'REJECTED'
+          ? item.purchase_notes === 'CANCEL_TO_STOCK'
+            ? 'CANCELLED'
+            : 'REJECTED'
           : 'IDLE');
+
+    const isUnavailableDecision =
+      existingDecision === 'REJECTED' || existingDecision === 'CANCELLED';
 
     const prodName = (item.product_name || 'Unnamed Product').trim().toLowerCase();
     const activeVar = (current.variation?.trim() || item.variation?.trim() || item.color?.trim() || 'Default').toLowerCase();
@@ -221,11 +234,11 @@ export function applySortingToCustomerItems(
       nextState[item.id] = {
         ...current,
         decision: existingDecision,
-        allocated_qty: existingDecision === 'REJECTED' ? 0 : alloc > 0 ? alloc : item.quantity,
+        allocated_qty: isUnavailableDecision ? 0 : alloc > 0 ? alloc : item.quantity,
         status:
           existingDecision === 'BOUGHT'
             ? 'PURCHASED'
-            : existingDecision === 'REJECTED'
+            : isUnavailableDecision
               ? 'UNAVAILABLE'
               : 'SORTING',
         actual_unit_price: pool.unitPrice > 0 ? pool.unitPrice : current.actual_unit_price,
@@ -234,11 +247,11 @@ export function applySortingToCustomerItems(
       nextState[item.id] = {
         ...current,
         decision: existingDecision,
-        allocated_qty: existingDecision === 'REJECTED' ? 0 : item.quantity,
+        allocated_qty: isUnavailableDecision ? 0 : item.quantity,
         status:
           existingDecision === 'BOUGHT'
             ? 'PURCHASED'
-            : existingDecision === 'REJECTED'
+            : isUnavailableDecision
               ? 'UNAVAILABLE'
               : 'SORTING',
       };

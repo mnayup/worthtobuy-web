@@ -49,14 +49,14 @@ export function RejectVariantModal({
     }
   }, [open, item, state]);
 
-  // Calculate remaining available sorted stock for this product so user can quick-pick
+  // Calculate remaining available sorted stock for this product so user can pick strictly from Purchase Sorting & Summary List
   const availableSortedOptions = useMemo(() => {
     if (!item || !sortingLines || sortingLines.length === 0) return [];
     const targetProd = (item.product_name || 'Unnamed Product').trim().toLowerCase();
 
     const poolMap = new Map<
       string,
-      { variant: string; size: string; remaining: number; unitPrice: number }
+      { variant: string; size: string; remaining: number; totalGot: number; unitPrice: number }
     >();
 
     for (const line of sortingLines) {
@@ -71,12 +71,14 @@ export function RejectVariantModal({
       const existing = poolMap.get(key);
       if (existing) {
         existing.remaining += actual;
+        existing.totalGot += actual;
         if (line.unitPrice > 0) existing.unitPrice = line.unitPrice;
       } else {
         poolMap.set(key, {
           variant: v,
           size: s,
           remaining: actual,
+          totalGot: actual,
           unitPrice: line.unitPrice,
         });
       }
@@ -117,28 +119,34 @@ export function RejectVariantModal({
   }, [item, sortingLines, allItems, allItemsState]);
 
   const productVariantChoices = useMemo(() => {
-    if (!item) return [];
     const set = new Set<string>();
-    (item.product_variants || []).forEach((v) => {
-      if (v && v.trim()) set.add(v.trim());
-    });
     availableSortedOptions.forEach((o) => {
-      if (o.variant && o.variant !== 'Default' && o.variant !== '-') set.add(o.variant);
+      if (o.variant) set.add(o.variant === 'Default' ? '' : o.variant);
     });
     return Array.from(set);
-  }, [item, availableSortedOptions]);
+  }, [availableSortedOptions]);
 
   const productSizeChoices = useMemo(() => {
-    if (!item) return [];
     const set = new Set<string>();
-    (item.product_sizes || []).forEach((s) => {
-      if (s && s.trim()) set.add(s.trim());
-    });
+    const activeV = variantInput.trim().toLowerCase();
     availableSortedOptions.forEach((o) => {
-      if (o.size && o.size !== '-') set.add(o.size);
+      const optV = (o.variant === 'Default' ? '' : o.variant).trim().toLowerCase();
+      if (!activeV || optV === activeV) {
+        set.add(o.size === '-' ? '' : o.size);
+      }
     });
     return Array.from(set);
-  }, [item, availableSortedOptions]);
+  }, [availableSortedOptions, variantInput]);
+
+  const selectedSortingPool = useMemo(() => {
+    const activeV = (variantInput.trim() || 'Default').toLowerCase();
+    const activeS = (sizeInput.trim() || '-').toLowerCase();
+    return (
+      availableSortedOptions.find(
+        (o) => o.variant.toLowerCase() === activeV && o.size.toLowerCase() === activeS
+      ) || null
+    );
+  }, [availableSortedOptions, variantInput, sizeInput]);
 
   if (!open || !item) return null;
 
@@ -212,7 +220,15 @@ export function RejectVariantModal({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <button
                 type="button"
-                onClick={() => setMode('CHANGE_VARIANT')}
+                onClick={() => {
+                  setMode('CHANGE_VARIANT');
+                  if (availableSortedOptions.length > 0 && !selectedSortingPool) {
+                    const first = availableSortedOptions[0];
+                    setVariantInput(first.variant === 'Default' ? '' : first.variant);
+                    setSizeInput(first.size === '-' ? '' : first.size);
+                    if (first.unitPrice > 0) setUnitPriceInput(first.unitPrice);
+                  }
+                }}
                 className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-indigo-200 bg-indigo-50/70 p-4 text-indigo-900 hover:bg-indigo-100 hover:border-indigo-400 transition cursor-pointer"
               >
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs">
@@ -244,14 +260,16 @@ export function RejectVariantModal({
           </div>
         ) : (
           <div className="space-y-4">
-            {/* Available Sorted Stock Quick-Pick */}
-            {availableSortedOptions.length > 0 && (
-              <div className="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-3 space-y-2">
+            {/* Available Sorted Stock Quick-Pick from Purchase Sorting & Summary List */}
+            {availableSortedOptions.length > 0 ? (
+              <div className="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-3.5 space-y-2.5">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-900">
                   <Sparkles size={14} className="text-indigo-600" />
-                  <span>Pilih Cepat dari Stok Hasil Sorting ({availableSortedOptions.length} opsi tersedia):</span>
+                  <span>
+                    Pilih Variant & Size dari Purchase Sorting & Summary List ({availableSortedOptions.length} kombinasi tersedia):
+                  </span>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-2">
                   {availableSortedOptions.map((opt, idx) => {
                     const nextV = opt.variant === 'Default' ? '' : opt.variant;
                     const nextS = opt.size === '-' ? '' : opt.size;
@@ -267,9 +285,9 @@ export function RejectVariantModal({
                           setSizeInput(nextS);
                           if (opt.unitPrice > 0) setUnitPriceInput(opt.unitPrice);
                         }}
-                        className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                        className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition cursor-pointer ${
                           isSelected
-                            ? 'border-indigo-600 bg-indigo-600 text-white shadow-2xs'
+                            ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
                             : 'border-indigo-200 bg-white text-indigo-900 hover:bg-indigo-100'
                         }`}
                       >
@@ -284,7 +302,7 @@ export function RejectVariantModal({
                               : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                           }`}
                         >
-                          Sisa {opt.remaining} pcs
+                          Tersedia {opt.remaining} pcs
                         </span>
                         {opt.unitPrice > 0 && (
                           <span className="text-[10px] opacity-80">
@@ -296,72 +314,80 @@ export function RejectVariantModal({
                   })}
                 </div>
               </div>
+            ) : (
+              <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-3.5 text-xs text-rose-800 space-y-1">
+                <p className="font-bold text-rose-900">
+                  Tidak ada sisa stok (Real Got Qty) yang tersedia di Purchase Sorting & Summary List untuk produk ini.
+                </p>
+                <p>
+                  Jika barang pengganti memang dibawa ke gudang, silakan tambahkan terlebih dahulu melalui tombol <strong>Purchase Sorting & Summary List</strong>, atau pilih <strong>Tetap Reject (Tidak Dapat)</strong>.
+                </p>
+              </div>
             )}
 
-            {/* Variant & Size Form */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-brand-800">
-                  Update Variant <span className="text-slate-400 font-normal">(Sebelumnya: {currentVariant || '-'})</span>
-                </label>
-                <input
-                  type="text"
-                  value={variantInput}
-                  onChange={(e) => setVariantInput(e.target.value)}
-                  placeholder="Masukkan variant baru..."
-                  className="input w-full text-sm font-semibold"
-                />
-                {productVariantChoices.length > 0 && (
-                  <div className="flex flex-wrap gap-1 pt-1">
+            {/* Variant & Size Selection strictly from Sorting List */}
+            {availableSortedOptions.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-bold text-brand-800">
+                    Update Variant <span className="text-slate-400 font-normal">(Sebelumnya: {currentVariant || '-'})</span>
+                  </label>
+                  <select
+                    value={variantInput}
+                    onChange={(e) => {
+                      const nextV = e.target.value;
+                      setVariantInput(nextV);
+                      const matchingOpt = availableSortedOptions.find(
+                        (o) =>
+                          (o.variant === 'Default' ? '' : o.variant).toLowerCase() ===
+                          nextV.toLowerCase()
+                      );
+                      if (matchingOpt) {
+                        setSizeInput(matchingOpt.size === '-' ? '' : matchingOpt.size);
+                        if (matchingOpt.unitPrice > 0) setUnitPriceInput(matchingOpt.unitPrice);
+                      }
+                    }}
+                    className="input w-full text-sm font-semibold bg-white"
+                  >
                     {productVariantChoices.map((v) => (
-                      <button
-                        key={v}
-                        type="button"
-                        onClick={() => setVariantInput(v)}
-                        className={`rounded-lg border px-2 py-0.5 text-[11px] font-bold transition cursor-pointer ${
-                          variantInput.trim().toLowerCase() === v.toLowerCase()
-                            ? 'border-brand-900 bg-brand-900 text-white'
-                            : 'border-slate-200 bg-white text-brand-700 hover:bg-slate-100'
-                        }`}
-                      >
-                        {v}
-                      </button>
+                      <option key={v || 'DEFAULT'} value={v}>
+                        {v || 'Default'}
+                      </option>
                     ))}
-                  </div>
-                )}
-              </div>
+                  </select>
+                </div>
 
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-brand-800">
-                  Update Size <span className="text-slate-400 font-normal">(Sebelumnya: {currentSize || '-'})</span>
-                </label>
-                <input
-                  type="text"
-                  value={sizeInput}
-                  onChange={(e) => setSizeInput(e.target.value)}
-                  placeholder="Masukkan size baru..."
-                  className="input w-full text-sm font-semibold"
-                />
-                {productSizeChoices.length > 0 && (
-                  <div className="flex flex-wrap gap-1 pt-1">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-bold text-brand-800">
+                    Update Size <span className="text-slate-400 font-normal">(Sebelumnya: {currentSize || '-'})</span>
+                  </label>
+                  <select
+                    value={sizeInput}
+                    onChange={(e) => {
+                      const nextS = e.target.value;
+                      setSizeInput(nextS);
+                      const matchingOpt = availableSortedOptions.find(
+                        (o) =>
+                          (o.variant === 'Default' ? '' : o.variant).toLowerCase() ===
+                            variantInput.trim().toLowerCase() &&
+                          (o.size === '-' ? '' : o.size).toLowerCase() ===
+                            nextS.toLowerCase()
+                      );
+                      if (matchingOpt && matchingOpt.unitPrice > 0) {
+                        setUnitPriceInput(matchingOpt.unitPrice);
+                      }
+                    }}
+                    className="input w-full text-sm font-semibold bg-white"
+                  >
                     {productSizeChoices.map((s) => (
-                      <button
-                        key={s}
-                        type="button"
-                        onClick={() => setSizeInput(s)}
-                        className={`rounded-lg border px-2 py-0.5 text-[11px] font-bold transition cursor-pointer ${
-                          sizeInput.trim().toLowerCase() === s.toLowerCase()
-                            ? 'border-brand-900 bg-brand-900 text-white'
-                            : 'border-slate-200 bg-white text-brand-700 hover:bg-slate-100'
-                        }`}
-                      >
-                        {s}
-                      </button>
+                      <option key={s || 'NONE'} value={s}>
+                        {s || '-'}
+                      </option>
                     ))}
-                  </div>
-                )}
+                  </select>
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
               <button
@@ -384,7 +410,9 @@ export function RejectVariantModal({
                 </button>
                 <button
                   type="button"
+                  disabled={!selectedSortingPool}
                   onClick={() => {
+                    if (!selectedSortingPool) return;
                     onConfirmChangeVariant(
                       item.id,
                       variantInput.trim() || null,
@@ -393,7 +421,7 @@ export function RejectVariantModal({
                     );
                     onClose();
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <Check size={14} strokeWidth={2.5} />
                   <span>Simpan Variant & Tandai Bought</span>

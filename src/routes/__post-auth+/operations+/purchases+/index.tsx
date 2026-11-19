@@ -257,7 +257,7 @@ export default function PurchasesRoute() {
         label: 'Status',
         type: 'select',
         options: purchaseStatusOptions,
-        defaultValue: 'PURCHASED',
+        defaultValue: 'WAITING_PURCHASE',
       },
       {
         name: 'estimatedPrice',

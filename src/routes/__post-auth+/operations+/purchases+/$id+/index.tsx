@@ -39,11 +39,12 @@ import { RejectVariantModal } from '../components/reject-variant-modal';
 type TopFilterType =
   | 'ALL'
   | 'AWAITING_DP'
-  | 'WAITING_FOR_PURCHASE'
-  | 'PURCHASED'
   | 'SORTED'
+  | 'BOUGHT'
   | 'TIDAK_DAPAT'
-  | 'TITIP_SIMPAN';
+  | 'CANCELLED'
+  | 'TITIP_SIMPAN'
+  | 'SPARE_STOCK';
 
 export default function PurchaseChecklistDetailRoute() {
   const { id } = useParams<{ id: string }>();
@@ -84,9 +85,6 @@ export default function PurchaseChecklistDetailRoute() {
 
   // Reject / Change Variant Modal state
   const [rejectModalItem, setRejectModalItem] = useState<PurchaseItem | null>(null);
-
-  // Inline variant/size editor state (for manual variant edit without rejecting)
-  const [editingVariantItemId, setEditingVariantItemId] = useState<number | null>(null);
 
   // Batch metadata fields
   const [paymentMethod, setPaymentMethod] = useState('');
@@ -178,41 +176,6 @@ export default function PurchaseChecklistDetailRoute() {
     return map;
   }, [items, itemsState, hasSortingLines]);
 
-  // Top Summary & Filter Card Counts
-  const filterCounts = useMemo(() => {
-    const stats = {
-      ALL: { rows: 0, pcs: 0 },
-      AWAITING_DP: { rows: 0, pcs: 0 },
-      WAITING_FOR_PURCHASE: { rows: 0, pcs: 0 },
-      PURCHASED: { rows: 0, pcs: 0 },
-      SORTED: { rows: 0, pcs: 0 },
-      TIDAK_DAPAT: { rows: 0, pcs: 0 },
-      TITIP_SIMPAN: { rows: 0, pcs: 0 },
-    };
-
-    for (const it of items) {
-      const st = itemsState[it.id];
-      const disp = rowStatusMap[it.id] || 'WAITING_FOR_PURCHASE';
-      const qty = Number(it.quantity || 1);
-      const allocQty =
-        disp === 'SORTED' ? Number(st?.allocated_qty ?? qty) : qty;
-
-      stats.ALL.rows += 1;
-      stats.ALL.pcs += qty;
-
-      stats[disp].rows += 1;
-      stats[disp].pcs += allocQty;
-
-      const isKept = Boolean(st ? st.kept_until : it.kept_until);
-      if (isKept) {
-        stats.TITIP_SIMPAN.rows += 1;
-        stats.TITIP_SIMPAN.pcs += allocQty;
-      }
-    }
-
-    return stats;
-  }, [items, itemsState, rowStatusMap]);
-
   // Per-item breakdown (Ordered vs Real Got vs Sorted vs Spare Stock)
   const itemBreakdownList = useMemo(() => {
     const map = new Map<
@@ -224,9 +187,13 @@ export default function PurchaseChecklistDetailRoute() {
         brandName: string;
         orderedPcs: number;
         eligiblePcs: number;
+        manualPlannedPcs: number;
+        manualVerifiedBoughtPcs: number;
         realGotPcs: number;
         sortedPcs: number;
         rejectedPcs: number;
+        cancelledPcs: number;
+        unassignedCustomerPcs: number;
         spareStockPcs: number;
         rowCount: number;
       }
@@ -243,9 +210,13 @@ export default function PurchaseChecklistDetailRoute() {
           brandName: it.brand_name || '-',
           orderedPcs: 0,
           eligiblePcs: 0,
+          manualPlannedPcs: 0,
+          manualVerifiedBoughtPcs: 0,
           realGotPcs: 0,
           sortedPcs: 0,
           rejectedPcs: 0,
+          cancelledPcs: 0,
+          unassignedCustomerPcs: 0,
           spareStockPcs: 0,
           rowCount: 0,
         });
@@ -254,12 +225,27 @@ export default function PurchaseChecklistDetailRoute() {
       const st = itemsState[it.id];
       const disp = rowStatusMap[it.id];
       const qty = Number(it.quantity || 1);
+      const decision =
+        st?.decision ||
+        it.decision ||
+        (it.status === 'PURCHASED'
+          ? 'BOUGHT'
+          : it.status === 'UNAVAILABLE'
+            ? it.purchase_notes === 'CANCEL_TO_STOCK'
+              ? 'CANCELLED'
+              : 'REJECTED'
+            : 'IDLE');
 
       if (!it.is_manual_purchase) {
         entry.orderedPcs += qty;
         if (it.is_eligible_to_buy) entry.eligiblePcs += qty;
       } else {
-        entry.realGotPcs += qty;
+        entry.manualPlannedPcs += qty;
+        if (decision === 'BOUGHT') {
+          const verifiedQty = Number(st?.allocated_qty ?? qty);
+          entry.manualVerifiedBoughtPcs += verifiedQty;
+          entry.realGotPcs += verifiedQty;
+        }
       }
       entry.rowCount += 1;
 
@@ -267,6 +253,10 @@ export default function PurchaseChecklistDetailRoute() {
         entry.sortedPcs += Number(st?.allocated_qty ?? qty);
       } else if (disp === 'TIDAK_DAPAT') {
         entry.rejectedPcs += qty;
+      } else if (disp === 'CANCELLED') {
+        entry.cancelledPcs += qty;
+      } else if (!it.is_manual_purchase) {
+        entry.unassignedCustomerPcs += qty;
       }
     }
 
@@ -285,9 +275,13 @@ export default function PurchaseChecklistDetailRoute() {
             brandName: l.brandName || '-',
             orderedPcs: 0,
             eligiblePcs: 0,
+            manualPlannedPcs: 0,
+            manualVerifiedBoughtPcs: 0,
             realGotPcs: 0,
             sortedPcs: 0,
             rejectedPcs: 0,
+            cancelledPcs: 0,
+            unassignedCustomerPcs: 0,
             spareStockPcs: 0,
             rowCount: 0,
           });
@@ -301,14 +295,15 @@ export default function PurchaseChecklistDetailRoute() {
       }
     }
 
-    // Compute spare stock for each item
+    // Compute spare stock for each item:
+    // Spare to Stock = Total Real Purchased (Real Got) - Manual Stock Planned + Verified Bought Manual Stock - Customer Items (Bought + Unassigned)
     for (const entry of map.values()) {
-      // Non-rejected customer demand or sorted qty
-      const customerAllocated =
-        entry.sortedPcs > 0
-          ? entry.sortedPcs
-          : Math.max(0, entry.orderedPcs - entry.rejectedPcs);
-      entry.spareStockPcs = Math.max(0, entry.realGotPcs - customerAllocated);
+      const customerOccupiedOrUnassigned = entry.sortedPcs + entry.unassignedCustomerPcs;
+      const overPurchasedOrReleasedSpare = Math.max(
+        0,
+        entry.realGotPcs - entry.manualPlannedPcs - customerOccupiedOrUnassigned
+      );
+      entry.spareStockPcs = entry.manualVerifiedBoughtPcs + overPurchasedOrReleasedSpare;
     }
 
     return Array.from(map.values());
@@ -320,6 +315,7 @@ export default function PurchaseChecklistDetailRoute() {
     let totalEligiblePcs = 0;
     let totalSortedPcs = 0;
     let totalRejectedPcs = 0;
+    let totalCancelledPcs = 0;
     let totalEstimatedCost = 0;
     let totalActualCost = 0;
 
@@ -327,7 +323,6 @@ export default function PurchaseChecklistDetailRoute() {
       const st = itemsState[it.id];
       const disp = rowStatusMap[it.id];
       const qty = Number(it.quantity || 1);
-      const unitEst = Number(it.estimated_price || 0) / (qty || 1);
       const unitAct = Number(st?.actual_unit_price ?? Number(it.actual_price || 0) / (qty || 1));
 
       if (!it.is_manual_purchase) {
@@ -343,6 +338,9 @@ export default function PurchaseChecklistDetailRoute() {
         totalActualCost += unitAct * alloc;
       } else if (disp === 'TIDAK_DAPAT') {
         totalRejectedPcs += qty;
+      } else if (disp === 'CANCELLED') {
+        totalCancelledPcs += qty;
+        totalActualCost += unitAct * qty;
       } else {
         totalActualCost += unitAct * qty;
       }
@@ -372,12 +370,103 @@ export default function PurchaseChecklistDetailRoute() {
       totalRealGotPcs,
       totalSortedPcs,
       totalRejectedPcs,
+      totalCancelledPcs,
       totalSpareStockPcs,
       totalEstimatedCost,
       totalActualCost,
       priceDiff: totalActualCost - totalEstimatedCost,
     };
   }, [items, itemsState, rowStatusMap, sortingLines, itemBreakdownList]);
+
+  // Top Summary & Filter Card Counts
+  const filterCounts = useMemo(() => {
+    const stats = {
+      ALL: { rows: 0, pcs: 0, orderPcs: 0 },
+      AWAITING_DP: { orders: 0, rows: 0, pcs: 0 },
+      SORTED: { rows: 0, pcs: 0 },
+      BOUGHT: { rows: 0, pcs: 0 },
+      TIDAK_DAPAT: { rows: 0, pcs: 0 },
+      CANCELLED: { rows: 0, pcs: 0 },
+      TITIP_SIMPAN: { rows: 0, pcs: 0 },
+      SPARE_STOCK: { rows: 0, pcs: 0 },
+    };
+
+    const awaitingDpOrderSet = new Set<string | number>();
+
+    for (const it of items) {
+      const st = itemsState[it.id];
+      const disp = rowStatusMap[it.id] || 'WAITING_FOR_PURCHASE';
+      const qty = Number(it.quantity || 1);
+      const allocQty =
+        disp === 'SORTED' ? Number(st?.allocated_qty ?? qty) : qty;
+
+      const decision =
+        st?.decision ||
+        it.decision ||
+        (it.status === 'PURCHASED'
+          ? 'BOUGHT'
+          : it.status === 'UNAVAILABLE'
+            ? it.purchase_notes === 'CANCEL_TO_STOCK'
+              ? 'CANCELLED'
+              : 'REJECTED'
+            : 'IDLE');
+
+      stats.ALL.rows += 1;
+      stats.ALL.orderPcs += qty;
+
+      if (disp === 'AWAITING_DP') {
+        stats.AWAITING_DP.rows += 1;
+        stats.AWAITING_DP.pcs += qty;
+        const orderKey =
+          it.order_number ||
+          (it.order_id ? `ORD-${it.order_id}` : null) ||
+          (it.customer_name ? `CUST-${it.customer_name}` : `ITEM-${it.id}`);
+        awaitingDpOrderSet.add(orderKey);
+      }
+
+      const isManualRow = Boolean(
+        it.is_manual_purchase || it.order_number === 'STOCK-PURCHASE'
+      );
+      const isSpareRow = isManualRow
+        ? decision === 'BOUGHT' || decision === 'IDLE'
+        : decision === 'CANCELLED' || decision === 'IDLE';
+
+      if (isSpareRow) {
+        stats.SPARE_STOCK.rows += 1;
+        stats.SPARE_STOCK.pcs += qty;
+      }
+
+      if (decision === 'BOUGHT') {
+        stats.BOUGHT.rows += 1;
+        stats.BOUGHT.pcs += allocQty;
+      } else if (decision === 'REJECTED') {
+        stats.TIDAK_DAPAT.rows += 1;
+        stats.TIDAK_DAPAT.pcs += qty;
+      } else if (decision === 'CANCELLED') {
+        stats.CANCELLED.rows += 1;
+        stats.CANCELLED.pcs += qty;
+      }
+
+      if (decision !== 'IDLE') {
+        stats.SORTED.rows += 1;
+        stats.SORTED.pcs += decision === 'BOUGHT' ? allocQty : qty;
+      }
+
+      const isKept = Boolean(st ? st.kept_until : it.kept_until);
+      if (isKept) {
+        stats.TITIP_SIMPAN.rows += 1;
+        stats.TITIP_SIMPAN.pcs += allocQty;
+      }
+    }
+
+    stats.AWAITING_DP.orders = awaitingDpOrderSet.size;
+    stats.ALL.pcs =
+      overallMetrics.totalRealGotPcs > 0
+        ? overallMetrics.totalRealGotPcs
+        : stats.ALL.orderPcs;
+
+    return stats;
+  }, [items, itemsState, rowStatusMap, overallMetrics, itemBreakdownList]);
 
   // Filtered rows for the Allocation Table
   const filteredItems = useMemo(() => {
@@ -386,9 +475,37 @@ export default function PurchaseChecklistDetailRoute() {
       const st = itemsState[it.id];
       const disp = rowStatusMap[it.id];
       const isKept = Boolean(st ? st.kept_until : it.kept_until);
+      const decision =
+        st?.decision ||
+        it.decision ||
+        (it.status === 'PURCHASED'
+          ? 'BOUGHT'
+          : it.status === 'UNAVAILABLE'
+            ? it.purchase_notes === 'CANCEL_TO_STOCK'
+              ? 'CANCELLED'
+              : 'REJECTED'
+            : 'IDLE');
 
       if (activeStatusFilter === 'TITIP_SIMPAN') {
         if (!isKept) return false;
+      } else if (activeStatusFilter === 'AWAITING_DP') {
+        if (disp !== 'AWAITING_DP') return false;
+      } else if (activeStatusFilter === 'SORTED') {
+        if (decision === 'IDLE') return false;
+      } else if (activeStatusFilter === 'BOUGHT') {
+        if (decision !== 'BOUGHT') return false;
+      } else if (activeStatusFilter === 'TIDAK_DAPAT') {
+        if (decision !== 'REJECTED') return false;
+      } else if (activeStatusFilter === 'CANCELLED') {
+        if (decision !== 'CANCELLED') return false;
+      } else if (activeStatusFilter === 'SPARE_STOCK') {
+        const isManualRow = Boolean(
+          it.is_manual_purchase || it.order_number === 'STOCK-PURCHASE'
+        );
+        const isSpare = isManualRow
+          ? decision === 'BOUGHT' || decision === 'IDLE'
+          : decision === 'CANCELLED' || decision === 'IDLE';
+        if (!isSpare) return false;
       } else if (activeStatusFilter !== 'ALL') {
         if (disp !== activeStatusFilter) return false;
       }
@@ -416,7 +533,77 @@ export default function PurchaseChecklistDetailRoute() {
 
       return true;
     });
-  }, [items, itemsState, rowStatusMap, activeStatusFilter, activeItemFilter, searchQuery]);
+  }, [items, itemsState, rowStatusMap, activeStatusFilter, activeItemFilter, searchQuery, itemBreakdownList]);
+
+  // Compute remaining pool per (productName, variant, size) from Purchase Sorting & Summary List
+  const getRemainingSortingPoolForItem = useCallback(
+    (
+      targetItem: PurchaseItem,
+      stateMap: Record<number, ItemChecklistState> = itemsState
+    ): { remaining: number; totalGot: number; unitPrice: number } | null => {
+      if (sortingLines.length === 0) return null;
+      const targetProd = (targetItem.product_name || 'Unnamed Product').trim().toLowerCase();
+      const targetSt = stateMap[targetItem.id];
+      const activeVar = (
+        targetSt?.variation?.trim() ||
+        targetItem.variation?.trim() ||
+        targetItem.color?.trim() ||
+        'Default'
+      ).toLowerCase();
+      const activeSize = (
+        targetSt?.size?.trim() ||
+        targetItem.size?.trim() ||
+        '-'
+      ).toLowerCase();
+
+      let totalGot = 0;
+      let unitPrice = 0;
+      for (const line of sortingLines) {
+        const lineProd = (line.productName || 'Unnamed Product').trim().toLowerCase();
+        if (lineProd !== targetProd) continue;
+        const lv = (line.variant || 'Default').trim().toLowerCase();
+        const ls = (line.size || '-').trim().toLowerCase();
+        if (lv === activeVar && ls === activeSize) {
+          totalGot += Math.max(0, Number(line.actualQty || 0));
+          if (line.unitPrice > 0) unitPrice = line.unitPrice;
+        }
+      }
+
+      let allocatedToOthers = 0;
+      for (const other of items) {
+        if (other.id === targetItem.id) continue;
+        const otherProd = (other.product_name || 'Unnamed Product').trim().toLowerCase();
+        if (otherProd !== targetProd) continue;
+        const otherSt = stateMap[other.id];
+        const otherDecision =
+          otherSt?.decision ||
+          other.decision ||
+          (other.status === 'PURCHASED' ? 'BOUGHT' : 'IDLE');
+        if (otherDecision !== 'BOUGHT') continue;
+
+        const ov = (
+          otherSt?.variation?.trim() ||
+          other.variation?.trim() ||
+          other.color?.trim() ||
+          'Default'
+        ).toLowerCase();
+        const os = (otherSt?.size?.trim() || other.size?.trim() || '-').toLowerCase();
+        if (ov === activeVar && os === activeSize) {
+          allocatedToOthers += Math.max(
+            0,
+            Number(otherSt?.allocated_qty ?? other.quantity ?? 0)
+          );
+        }
+      }
+
+      return {
+        remaining: Math.max(0, totalGot - allocatedToOthers),
+        totalGot,
+        unitPrice,
+      };
+    },
+    [sortingLines, items, itemsState]
+  );
 
   // Action Handlers: Bought / Reject / Titip Simpan
   const handleSelectBought = (item: PurchaseItem) => {
@@ -428,6 +615,27 @@ export default function PurchaseChecklistDetailRoute() {
         decision: 'IDLE',
         status: hasSortingLines ? 'SORTING' : 'WAITING_PURCHASE',
         allocated_qty: item.quantity,
+      });
+      return;
+    }
+
+    const poolInfo = getRemainingSortingPoolForItem(item);
+    if (poolInfo !== null) {
+      if (poolInfo.remaining <= 0) {
+        const curV = st?.variation ?? item.variation ?? 'Default';
+        const curS = st?.size ?? item.size ?? '-';
+        setErrorMsg(
+          `Stok hasil sorting untuk "${item.product_name}" (Variant: ${curV}, Size: ${curS}) sudah habis / 0 pcs (Real Got: ${poolInfo.totalGot} pcs). Silakan gunakan tombol Reject untuk mengganti ke Variant/Size lain dari Purchase Sorting & Summary List atau tandai Reject.`
+        );
+        setRejectModalItem(item);
+        return;
+      }
+      const maxAllowed = Math.min(item.quantity, poolInfo.remaining);
+      handleItemStateChange(item.id, {
+        decision: 'BOUGHT',
+        status: 'PURCHASED',
+        allocated_qty: maxAllowed,
+        ...(poolInfo.unitPrice > 0 ? { actual_unit_price: poolInfo.unitPrice } : {}),
       });
     } else {
       handleItemStateChange(item.id, {
@@ -454,6 +662,25 @@ export default function PurchaseChecklistDetailRoute() {
     setRejectModalItem(item);
   };
 
+  const handleSelectCancel = (item: PurchaseItem) => {
+    const st = itemsState[item.id];
+    const currentDecision = st?.decision || 'IDLE';
+    if (currentDecision === 'CANCELLED') {
+      // Toggle back to IDLE if clicked again
+      handleItemStateChange(item.id, {
+        decision: 'IDLE',
+        status: hasSortingLines ? 'SORTING' : 'WAITING_PURCHASE',
+        allocated_qty: item.quantity,
+      });
+    } else {
+      handleItemStateChange(item.id, {
+        decision: 'CANCELLED',
+        status: 'UNAVAILABLE',
+        allocated_qty: 0,
+      });
+    }
+  };
+
   const handleConfirmDirectReject = (itemId: number) => {
     handleItemStateChange(itemId, {
       decision: 'REJECTED',
@@ -470,15 +697,38 @@ export default function PurchaseChecklistDetailRoute() {
   ) => {
     const targetItem = items.find((i) => i.id === itemId);
     const st = itemsState[itemId];
+    let alloc = targetItem?.quantity || 1;
+    if (targetItem && sortingLines.length > 0) {
+      const simulatedState: Record<number, ItemChecklistState> = {
+        ...itemsState,
+        [itemId]: {
+          ...(st || {
+            id: itemId,
+            order_item_id: targetItem.order_item_id || itemId,
+            status: 'PURCHASED',
+            decision: 'BOUGHT',
+            allocated_qty: targetItem.quantity,
+            max_qty: targetItem.quantity,
+            actual_unit_price: 0,
+            estimated_unit_price: 0,
+            kept_until: null,
+          }),
+          variation: newVariant,
+          size: newSize,
+        },
+      };
+      const poolInfo = getRemainingSortingPoolForItem(targetItem, simulatedState);
+      if (poolInfo && poolInfo.remaining > 0) {
+        alloc = Math.min(targetItem.quantity, poolInfo.remaining);
+      }
+    }
+
     handleItemStateChange(itemId, {
       variation: newVariant,
       size: newSize,
       decision: 'BOUGHT',
       status: 'PURCHASED',
-      allocated_qty:
-        st?.allocated_qty && st.allocated_qty > 0
-          ? st.allocated_qty
-          : targetItem?.quantity || 1,
+      allocated_qty: alloc,
       ...(newUnitPrice !== undefined && newUnitPrice > 0
         ? { actual_unit_price: newUnitPrice }
         : {}),
@@ -505,12 +755,27 @@ export default function PurchaseChecklistDetailRoute() {
         if (!it.is_eligible_to_buy) continue;
         const curr = next[it.id];
         if (!curr) continue;
-        next[it.id] = {
-          ...curr,
-          decision: 'BOUGHT',
-          status: 'PURCHASED',
-          allocated_qty: curr.allocated_qty > 0 ? curr.allocated_qty : it.quantity,
-        };
+        if (sortingLines.length > 0) {
+          const poolInfo = getRemainingSortingPoolForItem(it, next);
+          if (!poolInfo || poolInfo.remaining <= 0) {
+            continue;
+          }
+          const alloc = Math.min(it.quantity, poolInfo.remaining);
+          next[it.id] = {
+            ...curr,
+            decision: 'BOUGHT',
+            status: 'PURCHASED',
+            allocated_qty: alloc,
+            ...(poolInfo.unitPrice > 0 ? { actual_unit_price: poolInfo.unitPrice } : {}),
+          };
+        } else {
+          next[it.id] = {
+            ...curr,
+            decision: 'BOUGHT',
+            status: 'PURCHASED',
+            allocated_qty: curr.allocated_qty > 0 ? curr.allocated_qty : it.quantity,
+          };
+        }
       }
       return next;
     });
@@ -549,13 +814,16 @@ export default function PurchaseChecklistDetailRoute() {
           const st = itemsState[it.id];
           const decision =
             st?.decision ||
+            it.decision ||
             (it.status === 'PURCHASED'
               ? 'BOUGHT'
               : it.status === 'UNAVAILABLE'
-                ? 'REJECTED'
+                ? it.purchase_notes === 'CANCEL_TO_STOCK'
+                  ? 'CANCELLED'
+                  : 'REJECTED'
                 : 'IDLE');
           const isBought = decision === 'BOUGHT';
-          const isRejected = decision === 'REJECTED';
+          const isRejected = decision === 'REJECTED' || decision === 'CANCELLED';
           const allocQty = isRejected
             ? 0
             : st
@@ -606,7 +874,10 @@ export default function PurchaseChecklistDetailRoute() {
     }
   };
 
-  const renderRowStatusBadge = (status: ChecklistRowDisplayStatus) => {
+  const renderRowStatusBadge = (
+    status: ChecklistRowDisplayStatus,
+    decision?: 'IDLE' | 'BOUGHT' | 'REJECTED' | 'CANCELLED'
+  ) => {
     switch (status) {
       case 'AWAITING_DP':
         return (
@@ -636,11 +907,26 @@ export default function PurchaseChecklistDetailRoute() {
             Sorted
           </span>
         );
+      case 'CANCELLED':
+        return (
+          <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-300 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 whitespace-nowrap">
+            <Package size={11} className="text-amber-600" />
+            Cancel (To Stock)
+          </span>
+        );
       case 'TIDAK_DAPAT':
+        if (decision === 'CANCELLED') {
+          return (
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-300 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 whitespace-nowrap">
+              <Package size={11} className="text-amber-600" />
+              Cancel (To Stock)
+            </span>
+          );
+        }
         return (
           <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 border border-rose-200 px-2.5 py-0.5 text-[11px] font-bold text-rose-800 whitespace-nowrap">
             <X size={11} strokeWidth={3} className="text-rose-600" />
-            Tidak Dapat / Cancel
+            Tidak Dapat
           </span>
         );
     }
@@ -752,58 +1038,8 @@ export default function PurchaseChecklistDetailRoute() {
           </div>
         </div>
 
-        {/* Summary Metrics Bar */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 pt-2 border-t border-slate-100">
-          <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-2.5">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-brand-400 block">
-              Target to Buy
-            </span>
-            <span className="text-sm font-black text-brand-900">
-              {overallMetrics.totalEligiblePcs} pcs
-            </span>
-            {overallMetrics.totalOrderedPcs !== overallMetrics.totalEligiblePcs && (
-              <span className="text-[10px] text-slate-400 block">
-                Total Order: {overallMetrics.totalOrderedPcs} pcs
-              </span>
-            )}
-          </div>
-
-          <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/40 p-2.5">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-600 block">
-              Real Got (Sorting)
-            </span>
-            <span className="text-sm font-black text-indigo-900">
-              {overallMetrics.totalRealGotPcs} pcs
-            </span>
-          </div>
-
-          <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-2.5">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 block">
-              Allocated (Sorted)
-            </span>
-            <span className="text-sm font-black text-emerald-700">
-              {overallMetrics.totalSortedPcs} pcs
-            </span>
-          </div>
-
-          <div className="rounded-xl border border-teal-200/80 bg-teal-50/40 p-2.5">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-teal-700 block">
-              Spare to Stock
-            </span>
-            <span className="text-sm font-black text-teal-800">
-              {overallMetrics.totalSpareStockPcs} pcs
-            </span>
-          </div>
-
-          <div className="rounded-xl border border-rose-200/80 bg-rose-50/40 p-2.5">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-rose-600 block">
-              Tidak Dapat / Cancel
-            </span>
-            <span className="text-sm font-black text-rose-700">
-              {overallMetrics.totalRejectedPcs} pcs
-            </span>
-          </div>
-
+        {/* Summary Metrics Bar (Financial metrics) */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-slate-100">
           <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-2.5">
             <span className="text-[10px] font-bold uppercase tracking-wider text-brand-400 block">
               Estimated Cost
@@ -924,8 +1160,8 @@ export default function PurchaseChecklistDetailRoute() {
         </div>
       )}
 
-      {/* Top Filter Cards: Waiting For Purchase, Purchased, Sorted, Tidak Dapat / Cancel, Titip Simpan (+ All & Awaiting DP) */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+      {/* Top Filter Cards: All Items (Purchased), Awaiting DP (Orders), Sorted (Mapped by Action), Bought, Tidak Dapat, Cancel, Titip Simpan, Spare to Stock */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
         <button
           type="button"
           onClick={() => setActiveStatusFilter('ALL')}
@@ -941,9 +1177,9 @@ export default function PurchaseChecklistDetailRoute() {
             All Items
           </span>
           <div className="mt-2 flex items-baseline justify-between gap-1">
-            <span className="text-xl font-black">{filterCounts.ALL.rows}</span>
+            <span className="text-xl font-black">{filterCounts.ALL.rows} items</span>
             <span
-              className={`text-xs font-bold ${activeStatusFilter === 'ALL' ? 'text-slate-200' : 'text-brand-400'
+              className={`text-xs font-bold ${activeStatusFilter === 'ALL' ? 'text-slate-300' : 'text-brand-500'
                 }`}
             >
               {filterCounts.ALL.pcs} pcs
@@ -970,7 +1206,7 @@ export default function PurchaseChecklistDetailRoute() {
             Awaiting DP
           </span>
           <div className="mt-2 flex items-baseline justify-between gap-1">
-            <span className="text-xl font-black">{filterCounts.AWAITING_DP.rows}</span>
+            <span className="text-xl font-black">{filterCounts.AWAITING_DP.orders} orders</span>
             <span
               className={`text-xs font-bold ${activeStatusFilter === 'AWAITING_DP' ? 'text-amber-100' : 'text-amber-700'
                 }`}
@@ -983,73 +1219,15 @@ export default function PurchaseChecklistDetailRoute() {
         <button
           type="button"
           onClick={() =>
-            setActiveStatusFilter(
-              activeStatusFilter === 'WAITING_FOR_PURCHASE' ? 'ALL' : 'WAITING_FOR_PURCHASE'
-            )
+            setActiveStatusFilter(activeStatusFilter === 'SORTED' ? 'ALL' : 'SORTED')
           }
-          className={`flex flex-col justify-between rounded-2xl border p-3.5 text-left transition cursor-pointer ${activeStatusFilter === 'WAITING_FOR_PURCHASE'
-              ? 'border-sky-600 bg-sky-600 text-white shadow-sm'
-              : 'border-sky-200 bg-sky-50/50 text-sky-950 hover:border-sky-300 hover:bg-sky-50'
-            }`}
-        >
-          <span
-            className={`text-[11px] font-bold uppercase tracking-wider ${activeStatusFilter === 'WAITING_FOR_PURCHASE' ? 'text-sky-100' : 'text-sky-700'
-              }`}
-          >
-            Waiting For Purchase
-          </span>
-          <div className="mt-2 flex items-baseline justify-between gap-1">
-            <span className="text-xl font-black">
-              {filterCounts.WAITING_FOR_PURCHASE.rows}
-            </span>
-            <span
-              className={`text-xs font-bold ${activeStatusFilter === 'WAITING_FOR_PURCHASE' ? 'text-sky-100' : 'text-sky-700'
-                }`}
-            >
-              {filterCounts.WAITING_FOR_PURCHASE.pcs} pcs
-            </span>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() =>
-            setActiveStatusFilter(activeStatusFilter === 'PURCHASED' ? 'ALL' : 'PURCHASED')
-          }
-          className={`flex flex-col justify-between rounded-2xl border p-3.5 text-left transition cursor-pointer ${activeStatusFilter === 'PURCHASED'
+          className={`flex flex-col justify-between rounded-2xl border p-3.5 text-left transition cursor-pointer ${activeStatusFilter === 'SORTED'
               ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
               : 'border-indigo-200 bg-indigo-50/50 text-indigo-950 hover:border-indigo-300 hover:bg-indigo-50'
             }`}
         >
           <span
-            className={`text-[11px] font-bold uppercase tracking-wider ${activeStatusFilter === 'PURCHASED' ? 'text-indigo-100' : 'text-indigo-700'
-              }`}
-          >
-            Purchased
-          </span>
-          <div className="mt-2 flex items-baseline justify-between gap-1">
-            <span className="text-xl font-black">{filterCounts.PURCHASED.rows}</span>
-            <span
-              className={`text-xs font-bold ${activeStatusFilter === 'PURCHASED' ? 'text-indigo-100' : 'text-indigo-700'
-                }`}
-            >
-              {filterCounts.PURCHASED.pcs} pcs
-            </span>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() =>
-            setActiveStatusFilter(activeStatusFilter === 'SORTED' ? 'ALL' : 'SORTED')
-          }
-          className={`flex flex-col justify-between rounded-2xl border p-3.5 text-left transition cursor-pointer ${activeStatusFilter === 'SORTED'
-              ? 'border-emerald-600 bg-emerald-600 text-white shadow-sm'
-              : 'border-emerald-200 bg-emerald-50/50 text-emerald-950 hover:border-emerald-300 hover:bg-emerald-50'
-            }`}
-        >
-          <span
-            className={`text-[11px] font-bold uppercase tracking-wider ${activeStatusFilter === 'SORTED' ? 'text-emerald-100' : 'text-emerald-700'
+            className={`text-[11px] font-bold uppercase tracking-wider ${activeStatusFilter === 'SORTED' ? 'text-indigo-100' : 'text-indigo-700'
               }`}
           >
             Sorted
@@ -1057,10 +1235,37 @@ export default function PurchaseChecklistDetailRoute() {
           <div className="mt-2 flex items-baseline justify-between gap-1">
             <span className="text-xl font-black">{filterCounts.SORTED.rows}</span>
             <span
-              className={`text-xs font-bold ${activeStatusFilter === 'SORTED' ? 'text-emerald-100' : 'text-emerald-700'
+              className={`text-xs font-bold ${activeStatusFilter === 'SORTED' ? 'text-indigo-100' : 'text-indigo-700'
                 }`}
             >
               {filterCounts.SORTED.pcs} pcs
+            </span>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            setActiveStatusFilter(activeStatusFilter === 'BOUGHT' ? 'ALL' : 'BOUGHT')
+          }
+          className={`flex flex-col justify-between rounded-2xl border p-3.5 text-left transition cursor-pointer ${activeStatusFilter === 'BOUGHT'
+              ? 'border-emerald-600 bg-emerald-600 text-white shadow-sm'
+              : 'border-emerald-200 bg-emerald-50/50 text-emerald-950 hover:border-emerald-300 hover:bg-emerald-50'
+            }`}
+        >
+          <span
+            className={`text-[11px] font-bold uppercase tracking-wider ${activeStatusFilter === 'BOUGHT' ? 'text-emerald-100' : 'text-emerald-700'
+              }`}
+          >
+            Bought
+          </span>
+          <div className="mt-2 flex items-baseline justify-between gap-1">
+            <span className="text-xl font-black">{filterCounts.BOUGHT.rows}</span>
+            <span
+              className={`text-xs font-bold ${activeStatusFilter === 'BOUGHT' ? 'text-emerald-100' : 'text-emerald-700'
+                }`}
+            >
+              {filterCounts.BOUGHT.pcs} pcs
             </span>
           </div>
         </button>
@@ -1081,7 +1286,7 @@ export default function PurchaseChecklistDetailRoute() {
             className={`text-[11px] font-bold uppercase tracking-wider ${activeStatusFilter === 'TIDAK_DAPAT' ? 'text-rose-100' : 'text-rose-700'
               }`}
           >
-            Tidak Dapat / Cancel
+            Tidak Dapat
           </span>
           <div className="mt-2 flex items-baseline justify-between gap-1">
             <span className="text-xl font-black">{filterCounts.TIDAK_DAPAT.rows}</span>
@@ -1090,6 +1295,35 @@ export default function PurchaseChecklistDetailRoute() {
                 }`}
             >
               {filterCounts.TIDAK_DAPAT.pcs} pcs
+            </span>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            setActiveStatusFilter(
+              activeStatusFilter === 'CANCELLED' ? 'ALL' : 'CANCELLED'
+            )
+          }
+          className={`flex flex-col justify-between rounded-2xl border p-3.5 text-left transition cursor-pointer ${activeStatusFilter === 'CANCELLED'
+              ? 'border-amber-500 bg-amber-500 text-white shadow-sm'
+              : 'border-amber-200 bg-amber-50/60 text-amber-950 hover:border-amber-300 hover:bg-amber-100/70'
+            }`}
+        >
+          <span
+            className={`text-[11px] font-bold uppercase tracking-wider ${activeStatusFilter === 'CANCELLED' ? 'text-amber-50' : 'text-amber-700'
+              }`}
+          >
+            Cancel
+          </span>
+          <div className="mt-2 flex items-baseline justify-between gap-1">
+            <span className="text-xl font-black">{filterCounts.CANCELLED.rows}</span>
+            <span
+              className={`text-xs font-bold ${activeStatusFilter === 'CANCELLED' ? 'text-amber-50' : 'text-amber-700'
+                }`}
+            >
+              {filterCounts.CANCELLED.pcs} pcs
             </span>
           </div>
         </button>
@@ -1122,13 +1356,42 @@ export default function PurchaseChecklistDetailRoute() {
             </span>
           </div>
         </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            setActiveStatusFilter(
+              activeStatusFilter === 'SPARE_STOCK' ? 'ALL' : 'SPARE_STOCK'
+            )
+          }
+          className={`flex flex-col justify-between rounded-2xl border p-3.5 text-left transition cursor-pointer ${activeStatusFilter === 'SPARE_STOCK'
+              ? 'border-teal-600 bg-teal-600 text-white shadow-sm'
+              : 'border-teal-200 bg-teal-50/50 text-teal-950 hover:border-teal-300 hover:bg-teal-50'
+            }`}
+        >
+          <span
+            className={`text-[11px] font-bold uppercase tracking-wider flex items-center gap-1 ${activeStatusFilter === 'SPARE_STOCK' ? 'text-teal-100' : 'text-teal-700'
+              }`}
+          >
+            <Package size={12} /> Spare to Stock
+          </span>
+          <div className="mt-2 flex items-baseline justify-between gap-1">
+            <span className="text-xl font-black">{filterCounts.SPARE_STOCK.rows}</span>
+            <span
+              className={`text-xs font-bold ${activeStatusFilter === 'SPARE_STOCK' ? 'text-teal-100' : 'text-teal-700'
+                }`}
+            >
+              {filterCounts.SPARE_STOCK.pcs} pcs
+            </span>
+          </div>
+        </button>
       </div>
 
       {unverifiedDpPcs > 0 && !isAwaitingPurchase && (
         <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-800">
           <AlertCircle size={15} className="text-amber-600 shrink-0" />
           <span>
-            <strong>{unverifiedDpPcs} pcs Awaiting DP:</strong> Customer belum membayar DP dan bukan Priority VIP. Sebaiknya dibeli setelah DP terverifikasi.
+            <strong>{filterCounts.AWAITING_DP.orders} Orders ({unverifiedDpPcs} pcs) Awaiting DP:</strong> Customer belum membayar DP dan bukan Priority VIP. Sebaiknya dialokasikan setelah DP terverifikasi.
           </span>
         </div>
       )}
@@ -1359,13 +1622,11 @@ export default function PurchaseChecklistDetailRoute() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50/90 text-[11px] font-black uppercase tracking-wider text-brand-700">
-                <th className="py-3 px-3 whitespace-nowrap">Order Number</th>
-                <th className="py-3 px-3 whitespace-nowrap">Customer Name</th>
-                <th className="py-3 px-3 whitespace-nowrap">WA Group</th>
+                <th className="py-3 px-3 whitespace-nowrap min-w-[200px] max-w-[240px]">Customer & Order</th>
                 <th className="py-3 px-3 whitespace-nowrap">Brand</th>
-                <th className="py-3 px-3 whitespace-nowrap">Item</th>
-                <th className="py-3 px-3 whitespace-nowrap">Variant</th>
-                <th className="py-3 px-3 whitespace-nowrap">Size</th>
+                <th className="py-3 px-3 whitespace-nowrap min-w-[140px] max-w-[220px]">Item</th>
+                <th className="py-3 px-3 whitespace-nowrap min-w-[140px] max-w-[200px]">Variant</th>
+                <th className="py-3 px-3 whitespace-nowrap min-w-[100px] max-w-[150px]">Size</th>
                 <th className="py-3 px-3 whitespace-nowrap text-center">Qty</th>
                 <th className="py-3 px-3 whitespace-nowrap">Harga Item</th>
                 <th className="py-3 px-3 whitespace-nowrap">Status</th>
@@ -1376,7 +1637,7 @@ export default function PurchaseChecklistDetailRoute() {
             <tbody className="divide-y divide-slate-100 text-xs">
               {filteredItems.length === 0 ? (
                 <tr>
-                  <td colSpan={12} className="py-10 text-center text-brand-400 font-medium">
+                  <td colSpan={10} className="py-10 text-center text-brand-400 font-medium">
                     Tidak ada item yang sesuai dengan filter yang dipilih.
                   </td>
                 </tr>
@@ -1386,17 +1647,20 @@ export default function PurchaseChecklistDetailRoute() {
                   const dispStatus = rowStatusMap[item.id] || 'WAITING_FOR_PURCHASE';
                   const decision =
                     st?.decision ||
+                    item.decision ||
                     (item.status === 'PURCHASED'
                       ? 'BOUGHT'
                       : item.status === 'UNAVAILABLE'
-                        ? 'REJECTED'
+                        ? item.purchase_notes === 'CANCEL_TO_STOCK'
+                          ? 'CANCELLED'
+                          : 'REJECTED'
                         : 'IDLE');
                   const isBought = decision === 'BOUGHT';
                   const isRejected = decision === 'REJECTED';
+                  const isCancelled = decision === 'CANCELLED';
                   const isKept = Boolean(st ? st.kept_until : item.kept_until);
                   const currentVar = st?.variation !== undefined ? st.variation : item.variation;
                   const currentSize = st?.size !== undefined ? st.size : item.size;
-                  const isEditingVar = editingVariantItemId === item.id;
                   const unitPrice =
                     st?.actual_unit_price ??
                     Number(item.actual_price || item.estimated_price || 0) /
@@ -1407,124 +1671,76 @@ export default function PurchaseChecklistDetailRoute() {
                       key={item.id}
                       className={`transition ${isBought
                           ? 'bg-emerald-50/20 hover:bg-emerald-50/40'
-                          : isRejected
-                            ? 'bg-rose-50/20 hover:bg-rose-50/40 opacity-80'
-                            : 'hover:bg-slate-50/80'
+                          : isCancelled
+                            ? 'bg-orange-50/25 hover:bg-orange-50/50'
+                            : isRejected
+                              ? 'bg-rose-50/20 hover:bg-rose-50/40 opacity-80'
+                              : 'hover:bg-slate-50/80'
                         }`}
                     >
-                      {/* 1. Order Number */}
-                      <td className="py-3 px-3 whitespace-nowrap font-mono font-bold text-brand-900">
-                        <div className="flex items-center gap-1.5">
-                          <span>{item.order_number || `ORD-${item.order_id}`}</span>
-                          {item.is_priority_customer && (
-                            <span
-                              className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-sans font-bold text-amber-800"
-                              title="Priority VIP Customer"
-                            >
-                              <Crown size={10} /> VIP
+                      {/* 1. Customer & Order Combined */}
+                      <td className="py-3 px-3 min-w-[200px] max-w-[240px]">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-bold text-brand-900 leading-tight">
+                              {item.customer_name || '-'}
                             </span>
+                            {item.is_priority_customer && (
+                              <span
+                                className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.2 text-[9px] font-sans font-bold text-amber-800"
+                                title="Priority VIP Customer"
+                              >
+                                <Crown size={9} /> VIP
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
+                            <span className="font-mono font-bold text-brand-600">
+                              {item.order_number || `ORD-${item.order_id}`}
+                            </span>
+                            {item.whatsapp_group_name && (
+                              <span className="inline-flex items-center rounded-md bg-emerald-50 border border-emerald-200/70 px-1.5 py-0.2 text-[10px] font-semibold text-emerald-800">
+                                {item.whatsapp_group_name}
+                              </span>
+                            )}
+                          </div>
+
+                          {item.customer_whatsapp && (
+                            <div className="text-[10px] text-brand-400">
+                              {item.customer_whatsapp}
+                            </div>
                           )}
                         </div>
                       </td>
 
-                      {/* 2. Customer Name */}
-                      <td className="py-3 px-3 font-bold text-brand-900 whitespace-nowrap">
-                        <div>{item.customer_name || '-'}</div>
-                        {item.customer_whatsapp && (
-                          <div className="text-[10px] font-normal text-brand-400">
-                            {item.customer_whatsapp}
-                          </div>
-                        )}
-                      </td>
-
-                      {/* 3. WA Group */}
-                      <td className="py-3 px-3 whitespace-nowrap text-brand-700 font-medium">
-                        {item.whatsapp_group_name ? (
-                          <span className="inline-flex items-center rounded-lg bg-emerald-50 border border-emerald-200/70 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
-                            {item.whatsapp_group_name}
-                          </span>
-                        ) : (
-                          <span className="text-slate-400">-</span>
-                        )}
-                      </td>
-
-                      {/* 4. Brand */}
+                      {/* 2. Brand */}
                       <td className="py-3 px-3 whitespace-nowrap">
                         <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-extrabold uppercase text-brand-700">
                           {item.brand_name || '-'}
                         </span>
                       </td>
 
-                      {/* 5. Item */}
-                      <td className="py-3 px-3 font-bold text-brand-900 min-w-[180px]">
+                      {/* 3. Item */}
+                      <td className="py-3 px-3 font-bold text-brand-900 min-w-[140px] max-w-[220px] break-words whitespace-normal leading-snug">
                         {item.product_name || 'Item'}
                       </td>
 
-                      {/* 6. Variant */}
-                      <td className="py-3 px-3 whitespace-nowrap">
-                        {isEditingVar ? (
-                          <input
-                            type="text"
-                            value={currentVar || ''}
-                            onChange={(e) =>
-                              handleItemStateChange(item.id, {
-                                variation: e.target.value || null,
-                              })
-                            }
-                            placeholder="Variant..."
-                            className="input h-7 w-28 text-xs px-2 py-1"
-                          />
-                        ) : (
-                          <div className="flex items-center gap-1">
-                            <span className="font-semibold text-brand-800">
-                              {currentVar || '-'}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setEditingVariantItemId(isEditingVar ? null : item.id)
-                              }
-                              className="text-slate-400 hover:text-indigo-600 p-0.5 rounded cursor-pointer"
-                              title="Ubah Variant / Size"
-                            >
-                              <ArrowRightLeft size={11} />
-                            </button>
-                          </div>
-                        )}
+                      {/* 4. Variant */}
+                      <td className="py-3 px-3 min-w-[140px] max-w-[200px] break-words whitespace-normal">
+                        <span className="font-semibold text-brand-800 break-words leading-tight">
+                          {currentVar || '-'}
+                        </span>
                       </td>
 
-                      {/* 7. Size */}
-                      <td className="py-3 px-3 whitespace-nowrap">
-                        {isEditingVar ? (
-                          <div className="flex items-center gap-1">
-                            <input
-                              type="text"
-                              value={currentSize || ''}
-                              onChange={(e) =>
-                                handleItemStateChange(item.id, {
-                                  size: e.target.value || null,
-                                })
-                              }
-                              placeholder="Size..."
-                              className="input h-7 w-20 text-xs px-2 py-1"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => setEditingVariantItemId(null)}
-                              className="rounded bg-indigo-600 text-white p-1 hover:bg-indigo-700 cursor-pointer"
-                              title="Selesai Edit Variant/Size"
-                            >
-                              <Check size={11} />
-                            </button>
-                          </div>
-                        ) : (
-                          <span className="font-semibold text-brand-800">
-                            {currentSize || '-'}
-                          </span>
-                        )}
+                      {/* 5. Size */}
+                      <td className="py-3 px-3 min-w-[100px] max-w-[150px] break-words whitespace-normal">
+                        <span className="font-semibold text-brand-800 break-words leading-tight">
+                          {currentSize || '-'}
+                        </span>
                       </td>
 
-                      {/* 8. Qty */}
+                      {/* 6. Qty */}
                       <td className="py-3 px-3 whitespace-nowrap text-center">
                         {item.quantity > 1 && isBought ? (
                           <div className="inline-flex items-center gap-1">
@@ -1534,9 +1750,13 @@ export default function PurchaseChecklistDetailRoute() {
                               max={item.quantity}
                               value={st?.allocated_qty ?? item.quantity}
                               onChange={(e) => {
+                                const poolInfo = getRemainingSortingPoolForItem(item);
+                                const maxCap = poolInfo
+                                  ? Math.min(item.quantity, Math.max(1, poolInfo.remaining))
+                                  : item.quantity;
                                 const val = Math.max(
                                   1,
-                                  Math.min(item.quantity, Number(e.target.value || 1))
+                                  Math.min(maxCap, Number(e.target.value || 1))
                                 );
                                 handleItemStateChange(item.id, { allocated_qty: val });
                               }}
@@ -1585,7 +1805,7 @@ export default function PurchaseChecklistDetailRoute() {
 
                       {/* 10. Status */}
                       <td className="py-3 px-3 whitespace-nowrap">
-                        {renderRowStatusBadge(dispStatus)}
+                        {renderRowStatusBadge(dispStatus, decision)}
                       </td>
 
                       {/* 11. Titip Simpan */}
@@ -1628,7 +1848,7 @@ export default function PurchaseChecklistDetailRoute() {
                         </div>
                       </td>
 
-                      {/* 12. Action (Idle Switch Selector: Bought vs Reject + Titip Simpan) */}
+                      {/* 12. Action (Idle Switch Selector: Bought vs Reject vs Cancel) */}
                       <td className="py-3 px-3 whitespace-nowrap text-center">
                         <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100/80 p-0.5 shadow-2xs">
                           <button
@@ -1641,7 +1861,7 @@ export default function PurchaseChecklistDetailRoute() {
                             title="Tandai Bought (Didapat) -> Status Sorted"
                           >
                             <Check size={12} strokeWidth={2.5} />
-                            <span>Bought (Didapat)</span>
+                            <span>Bought</span>
                           </button>
 
                           <button
@@ -1651,11 +1871,26 @@ export default function PurchaseChecklistDetailRoute() {
                                 ? 'bg-rose-600 text-white shadow-xs'
                                 : 'text-slate-600 hover:text-rose-700 hover:bg-white/70'
                               }`}
-                            title="Tandai Reject (Tidak Dapat) / Ubah Variant"
+                            title="Tandai Reject (Tidak Dapat di Event — Tidak Masuk Stok) / Ubah Variant"
                           >
                             <X size={12} strokeWidth={2.5} />
-                            <span>Reject (Tidak Dapat)</span>
+                            <span>Reject</span>
                           </button>
+
+                          {!item.is_manual_purchase && (
+                            <button
+                              type="button"
+                              onClick={() => handleSelectCancel(item)}
+                              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer ${isCancelled
+                                  ? 'bg-amber-500 text-white shadow-xs'
+                                  : 'text-slate-600 hover:text-amber-700 hover:bg-amber-100/70'
+                                }`}
+                              title="Tandai Cancel (Barang Sudah Dibeli Tapi Customer Batal -> Masuk Spare to Stock)"
+                            >
+                              <Package size={12} strokeWidth={2.5} />
+                              <span>Cancel</span>
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -1670,16 +1905,23 @@ export default function PurchaseChecklistDetailRoute() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50/80 px-4 py-3.5">
           <div className="flex flex-wrap items-center gap-3 text-xs">
             <span className="font-semibold text-brand-700">
-              Sorted (Didapat):{' '}
+              Bought:{' '}
               <strong className="text-emerald-600 font-black">
                 {overallMetrics.totalSortedPcs} pcs
               </strong>
             </span>
             <span className="text-slate-300">|</span>
             <span className="font-semibold text-brand-700">
-              Tidak Dapat / Cancel:{' '}
+              Tidak Dapat:{' '}
               <strong className="text-rose-600 font-black">
                 {overallMetrics.totalRejectedPcs} pcs
+              </strong>
+            </span>
+            <span className="text-slate-300">|</span>
+            <span className="font-semibold text-brand-700">
+              Cancel:{' '}
+              <strong className="text-amber-600 font-black">
+                {overallMetrics.totalCancelledPcs} pcs
               </strong>
             </span>
             <span className="text-slate-300">|</span>

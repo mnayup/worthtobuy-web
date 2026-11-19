@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Crown, Check, X, AlertCircle, Archive, ArrowRightLeft } from 'lucide-react';
+import { Crown, Check, X, AlertCircle, Archive, ArrowRightLeft, Package } from 'lucide-react';
 import { money } from '~/lib/format';
 import type { PurchaseItem, ItemChecklistState, BulkSortingLine } from '../types';
 
@@ -25,6 +25,8 @@ export function PurchaseItemChecklistRow({
   const isEligible = Boolean(item.is_eligible_to_buy);
   const isPurchased = state.status === 'PURCHASED';
   const isUnavailable = state.status === 'UNAVAILABLE';
+  const isRejected = isUnavailable && state.decision !== 'CANCELLED';
+  const isCancelled = isUnavailable && state.decision === 'CANCELLED';
   const isVip = Boolean(item.is_priority_customer);
   const isKept = Boolean(state.kept_until);
 
@@ -70,32 +72,6 @@ export function PurchaseItemChecklistRow({
       };
     });
   }, [item, allItems, allItemsState, sortingLines]);
-
-  const variantOptions = useMemo(() => {
-    const set = new Set<string>();
-    if (originalVar) set.add(originalVar);
-    if (currentVar) set.add(currentVar);
-    (item.product_variants || []).forEach((v) => {
-      if (v) set.add(v);
-    });
-    productSortingPools.forEach((p) => {
-      if (p.variant && p.variant !== 'Default') set.add(p.variant);
-    });
-    return Array.from(set);
-  }, [originalVar, currentVar, item.product_variants, productSortingPools]);
-
-  const sizeOptions = useMemo(() => {
-    const set = new Set<string>();
-    if (originalSize) set.add(originalSize);
-    if (currentSize) set.add(currentSize);
-    (item.product_sizes || []).forEach((s) => {
-      if (s) set.add(s);
-    });
-    productSortingPools.forEach((p) => {
-      if (p.size && p.size !== '-') set.add(p.size);
-    });
-    return Array.from(set);
-  }, [originalSize, currentSize, item.product_sizes, productSortingPools]);
 
   // Available surplus options from bulk sorting where remainingForThisItem > 0
   const availableSurplusPools = useMemo(() => {
@@ -242,14 +218,14 @@ export function PurchaseItemChecklistRow({
             )}
           </div>
 
-          {/* Variant & Size Switcher / Replacement Option */}
-          <div className="mt-2.5 flex flex-wrap items-center gap-2 bg-slate-50/90 border border-brand-100/80 rounded-xl p-2">
-            <div className="flex items-center gap-1 text-[10px] font-bold text-brand-600 uppercase tracking-wide">
-              <ArrowRightLeft size={12} className="text-indigo-600" />
-              <span>Variant / Size:</span>
-            </div>
+          {/* Variant & Size Switcher strictly from Sorted Stock */}
+          {availableSurplusPools.length > 0 && (
+            <div className="mt-2.5 flex flex-wrap items-center gap-2 bg-slate-50/90 border border-brand-100/80 rounded-xl p-2">
+              <div className="flex items-center gap-1 text-[10px] font-bold text-brand-600 uppercase tracking-wide">
+                <ArrowRightLeft size={12} className="text-indigo-600" />
+                <span>Variant / Size (Sorting List):</span>
+              </div>
 
-            {availableSurplusPools.length > 0 && (
               <select
                 value=""
                 onChange={(e) => {
@@ -279,38 +255,8 @@ export function PurchaseItemChecklistRow({
                   </option>
                 ))}
               </select>
-            )}
-
-            <div className="flex items-center gap-1.5">
-              <input
-                type="text"
-                list={`var-list-${item.id}`}
-                value={currentVar}
-                onChange={(e) => onChange({ variation: e.target.value })}
-                placeholder="Variant..."
-                className="input !py-1 !px-2 text-[11px] w-28 font-semibold bg-white"
-              />
-              <datalist id={`var-list-${item.id}`}>
-                {variantOptions.map((v) => (
-                  <option key={v} value={v} />
-                ))}
-              </datalist>
-
-              <input
-                type="text"
-                list={`size-list-${item.id}`}
-                value={currentSize}
-                onChange={(e) => onChange({ size: e.target.value })}
-                placeholder="Size..."
-                className="input !py-1 !px-2 text-[11px] w-20 font-semibold bg-white"
-              />
-              <datalist id={`size-list-${item.id}`}>
-                {sizeOptions.map((s) => (
-                  <option key={s} value={s} />
-                ))}
-              </datalist>
             </div>
-          </div>
+          )}
         </div>
 
         <div className="flex sm:justify-end items-center gap-4 text-brand-600">
@@ -394,6 +340,7 @@ export function PurchaseItemChecklistRow({
             type="button"
             onClick={() =>
               onChange({
+                decision: 'BOUGHT',
                 status: 'PURCHASED',
                 allocated_qty:
                   state.allocated_qty > 0
@@ -414,7 +361,7 @@ export function PurchaseItemChecklistRow({
             }
           >
             <Check size={14} />
-            Bought (Didapat)
+            Bought
           </button>
 
           <button
@@ -447,6 +394,7 @@ export function PurchaseItemChecklistRow({
             type="button"
             onClick={() =>
               onChange({
+                decision: 'REJECTED',
                 status: 'UNAVAILABLE',
                 allocated_qty: 0,
               })
@@ -454,14 +402,39 @@ export function PurchaseItemChecklistRow({
             className={
               'flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold ' +
               'transition ' +
-              (isUnavailable
+              (isRejected
                 ? 'bg-rose-600 text-white shadow-xs'
                 : 'bg-white border border-brand-200 text-brand-600 hover:bg-rose-50')
             }
+            title="Item tidak dapat saat event (tidak masuk spare stock)"
           >
             <X size={14} />
-            Reject (Tidak Dapat)
+            Reject
           </button>
+
+          {!item.is_manual_purchase && (
+            <button
+              type="button"
+              onClick={() =>
+                onChange({
+                  decision: 'CANCELLED',
+                  status: 'UNAVAILABLE',
+                  allocated_qty: 0,
+                })
+              }
+              className={
+                'flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold ' +
+                'transition ' +
+                (isCancelled
+                  ? 'bg-amber-500 text-white shadow-xs'
+                  : 'bg-white border border-brand-200 text-brand-600 hover:bg-amber-100 hover:text-amber-800')
+              }
+              title="Barang sudah didapat namun customer cancel -> masuk Spare to Stock"
+            >
+              <Package size={14} />
+              Cancel
+            </button>
+          )}
         </div>
       </div>
 

@@ -32,6 +32,8 @@ export interface PurchaseItem {
   status?: string;
   fulfillment_status?: string;
   purchase_status?: string;
+  purchase_notes?: string | null;
+  decision?: 'IDLE' | 'BOUGHT' | 'REJECTED' | 'CANCELLED';
   kept_until?: string | null;
 }
 
@@ -98,13 +100,14 @@ export type ChecklistRowDisplayStatus =
   | 'WAITING_FOR_PURCHASE'
   | 'PURCHASED'
   | 'SORTED'
-  | 'TIDAK_DAPAT';
+  | 'TIDAK_DAPAT'
+  | 'CANCELLED';
 
 export interface ItemChecklistState {
   id: number;
   order_item_id: number;
   status: 'PURCHASED' | 'UNAVAILABLE' | 'WAITING_PURCHASE' | 'SORTING';
-  decision?: 'IDLE' | 'BOUGHT' | 'REJECTED';
+  decision?: 'IDLE' | 'BOUGHT' | 'REJECTED' | 'CANCELLED';
   allocated_qty: number;
   max_qty: number;
   actual_unit_price: number;
