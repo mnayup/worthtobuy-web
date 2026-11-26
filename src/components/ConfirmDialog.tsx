@@ -57,7 +57,7 @@ export function ConfirmDialog({
           <AlertTriangle size={34} strokeWidth={2.4} />
         </div>
         <h3 className="mt-5 text-xl font-black tracking-tight text-brand-900 sm:text-2xl">{title}</h3>
-        <p className="mt-3 text-sm font-medium leading-relaxed text-brand-600 max-h-48 overflow-y-auto scrollbar-thin px-1">
+        <p className="mt-3 text-sm font-medium leading-relaxed text-brand-600 max-h-48 overflow-y-auto scrollbar-thin px-1 whitespace-pre-line">
           {message}
         </p>
         <div className="mt-7 flex items-center justify-center gap-3">

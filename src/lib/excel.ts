@@ -3,11 +3,20 @@ import XLSX from 'xlsx-js-style';
 /**
  * Exports data to an Excel (.xlsx) file with styled navy headers and auto column widths.
  */
+export interface ExcelExportOptions {
+  getCellStyle?: (
+    rowIndex: number,
+    colIndex: number,
+    value: string | number | boolean | null | undefined
+  ) => Record<string, any> | undefined;
+}
+
 export function exportToExcel(
   filename: string,
   sheetName: string,
   headers: string[],
-  rows: (string | number | boolean | null | undefined)[][]
+  rows: (string | number | boolean | null | undefined)[][],
+  options?: ExcelExportOptions
 ) {
   const data = [headers, ...rows.map((row) => row.map((cell) => (cell === null || cell === undefined ? '' : cell)))];
   const worksheet = XLSX.utils.aoa_to_sheet(data);
@@ -60,11 +69,12 @@ export function exportToExcel(
         ? { vertical: 'center', horizontal: 'center' }
         : { vertical: 'center', horizontal: 'left', wrapText: String(cellVal).includes('\n') };
 
+      const customStyle = options?.getCellStyle?.(rowIndex, colIndex, cellVal);
       cell.s = {
-        fill: { fgColor: { rgb: rowBgColor } },
-        font: { name: 'Calibri', sz: 10, color: { rgb: '0F172A' } },
-        alignment,
-        border: borderStyle,
+        fill: customStyle?.fill || { fgColor: { rgb: rowBgColor } },
+        font: customStyle?.font || { name: 'Calibri', sz: 10, color: { rgb: '0F172A' } },
+        alignment: customStyle?.alignment || alignment,
+        border: customStyle?.border || borderStyle,
       };
 
       // Number formatting for currency-like or integer values

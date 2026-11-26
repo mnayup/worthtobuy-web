@@ -25,6 +25,7 @@ export type CrudPageProps = {
   renderActions?: (row: any) => ReactNode;
   bulkStatus?: BulkStatusConfig;
   importConfig?: ExcelImportConfig;
+  headerActions?: ReactNode;
   topContent?: ReactNode;
   entityName?: string;
   extraQuery?: Record<string, string | number | undefined>;

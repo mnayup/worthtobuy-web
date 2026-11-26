@@ -136,6 +136,22 @@ export function ShipmentDetailModal({
     }
   };
 
+  const handleEditPackingRollback = async () => {
+    if (!shipment) return;
+    setPackingLoading(true);
+    setError('');
+    try {
+      await api.put(`/shipments/${shipment.id}`, { status: 'WAITING_PACKING' });
+      onSaved();
+      onClose();
+      onOpenPack?.({ ...shipment, status: 'WAITING_PACKING' });
+    } catch (caught) {
+      setError(errorMessage(caught));
+    } finally {
+      setPackingLoading(false);
+    }
+  };
+
   const cleanWaNumber = (shipment.customer?.whatsapp || '').replace(/[^0-9]/g, '');
   const waPrefix = cleanWaNumber.startsWith('0') ? `62${cleanWaNumber.slice(1)}` : cleanWaNumber;
   const custName = shipment.customer?.full_name || shipment.customer?.fullName || '';
@@ -397,6 +413,7 @@ export function ShipmentDetailModal({
           onClose={onClose}
           onVerifyPayment={() => handleVerifyPayment(undefined, 'VERIFY')}
           onOpenPack={onOpenPack}
+          onEditPacking={handleEditPackingRollback}
           onOpenSetTracking={onOpenSetTracking}
           onOpenConfirmDelivered={onOpenConfirmDelivered}
           onOpenSplit={onOpenSplit}

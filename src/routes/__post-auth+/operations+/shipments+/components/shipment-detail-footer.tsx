@@ -12,6 +12,7 @@ interface ShipmentDetailFooterProps {
   onClose: () => void;
   onVerifyPayment?: () => void;
   onOpenPack?: (shipment: Shipment) => void;
+  onEditPacking?: () => void;
   onOpenSetTracking?: (shipment: Shipment) => void;
   onOpenConfirmDelivered?: (shipment: Shipment) => void;
   onOpenSplit?: (shipment: Shipment) => void;
@@ -27,6 +28,7 @@ export function ShipmentDetailFooter({
   onClose,
   onVerifyPayment,
   onOpenPack,
+  onEditPacking,
   onOpenSetTracking,
   onOpenConfirmDelivered,
   onOpenSplit,
@@ -153,6 +155,17 @@ export function ShipmentDetailFooter({
               <PackageCheck size={16} className="text-brand-600" />
               <span>Cetak Label</span>
             </button>
+            {onEditPacking && (
+              <button
+                type="button"
+                disabled={packingLoading}
+                onClick={onEditPacking}
+                className="btn-secondary !border-sky-300 !bg-sky-50 hover:!bg-sky-100 !text-sky-800 !py-2.5 !px-3.5 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                title="Rollback status ke Awaiting Pack untuk edit foto sebelum/setelah packing, kurir, atau resi"
+              >
+                <span>{packingLoading ? 'Memproses...' : 'Edit Packing (Awaiting Pack)'}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {

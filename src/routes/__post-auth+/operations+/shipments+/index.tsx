@@ -1,20 +1,27 @@
 import React, { useMemo, useState, useEffect } from 'react';
-import { GitMerge } from 'lucide-react';
+import { GitMerge, PackagePlus } from 'lucide-react';
 import { CrudPage } from '~/components/CrudPage';
-import { api } from '~/lib/api';
+import { ConfirmDialog } from '~/components/ConfirmDialog';
+import { useAuth } from '~/context/AuthContext';
+import { api, errorMessage } from '~/lib/api';
 import type { FieldConfig } from '~/types';
-import type { Shipment } from './types';
+import { getShipmentOrderNumbers, type Shipment } from './types';
 import { ShipmentDetailModal } from './components/shipment-detail-modal';
 import { PackingModal } from './components/packing-modal';
 import { SetTrackingModal } from './components/set-tracking-modal';
 import { ConfirmDeliveredModal } from './components/confirm-delivered-modal';
 import { MergeShipmentsModal } from './components/merge-shipments-modal';
 import { SplitShipmentModal } from './components/split-shipment-modal';
+import { GenerateShipmentModal } from './components/generate-shipment-modal';
 import { ShipmentStatusCards } from './components/shipment-status-cards';
 import { getShipmentColumns } from './helpers/shipment-columns.helper';
 import { renderShipmentRowActions } from './helpers/shipment-actions.helper';
 
 export default function ShipmentsRoute() {
+  const { hasPermission } = useAuth();
+  const canGenerateShipment = hasPermission('shipments', 'create');
+  const canDeleteShipment = hasPermission('shipments', 'delete');
+
   const [summary, setSummary] = useState<Record<string, number>>({});
   const [selectedStatus, setSelectedStatus] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -25,6 +32,9 @@ export default function ShipmentsRoute() {
   const [deliveringShipment, setDeliveringShipment] = useState<Shipment | null>(null);
   const [mergingShipments, setMergingShipments] = useState<Shipment[] | null>(null);
   const [splittingShipment, setSplittingShipment] = useState<Shipment | null>(null);
+  const [generateOpen, setGenerateOpen] = useState(false);
+  const [deletingShipment, setDeletingShipment] = useState<Shipment | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
   const [clearSelectionCallback, setClearSelectionCallback] = useState<(() => void) | null>(null);
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [courierOptions, setCourierOptions] = useState<Array<{ label: string; value: string }>>([
@@ -257,6 +267,18 @@ export default function ShipmentsRoute() {
             options: courierOptions,
           },
         ]}
+        headerActions={
+          canGenerateShipment ? (
+            <button
+              type="button"
+              onClick={() => setGenerateOpen(true)}
+              className="btn-primary !bg-indigo-600 hover:!bg-indigo-700 inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <PackagePlus size={15} />
+              <span>Generate Shipment</span>
+            </button>
+          ) : undefined
+        }
         topContent={
           <ShipmentStatusCards
             selectedStatus={selectedStatus}
@@ -270,6 +292,7 @@ export default function ShipmentsRoute() {
             row,
             onOpenDetail: (s) => setDetailShipment(s),
             onOpenSplit: (s) => setSplittingShipment(s),
+            onDelete: canDeleteShipment ? (s) => setDeletingShipment(s) : undefined,
           })
         }
       />
@@ -340,6 +363,54 @@ export default function ShipmentsRoute() {
         onConfirmed={() => {
           setRefreshKey((k) => k + 1);
           fetchSummary();
+        }}
+      />
+
+      <GenerateShipmentModal
+        open={generateOpen}
+        onClose={() => setGenerateOpen(false)}
+        onGenerated={() => {
+          setRefreshKey((k) => k + 1);
+          fetchSummary();
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deletingShipment)}
+        title="Hapus Shipment?"
+        message={
+          deletingShipment
+            ? (() => {
+                const orderNums = getShipmentOrderNumbers(deletingShipment);
+                const custName =
+                  deletingShipment.customer?.full_name ||
+                  deletingShipment.customer?.fullName ||
+                  'Customer';
+                const orderLabel =
+                  orderNums.length > 0
+                    ? `\n${orderNums.map((num) => `• ${num}`).join('\n')}\n`
+                    : `#${deletingShipment.id} `;
+                return `Shipment untuk customer ${custName} dengan order:${orderLabel}akan dihapus permanen beserta relasi order-nya, dan order terkait akan kembali tersedia untuk di-generate shipment baru. Lanjutkan?`;
+              })()
+            : ''
+        }
+        loading={deleteLoading}
+        onCancel={() => {
+          if (!deleteLoading) setDeletingShipment(null);
+        }}
+        onConfirm={async () => {
+          if (!deletingShipment) return;
+          setDeleteLoading(true);
+          try {
+            await api.delete(`/shipments/${deletingShipment.id}`);
+            setDeletingShipment(null);
+            setRefreshKey((k) => k + 1);
+            fetchSummary();
+          } catch (err) {
+            alert(errorMessage(err));
+          } finally {
+            setDeleteLoading(false);
+          }
         }}
       />
     </>

@@ -14,9 +14,11 @@ import {
   ArrowRightLeft,
   ChevronDown,
   ChevronUp,
+  Download,
 } from 'lucide-react';
 import { api } from '~/lib/api';
 import { money } from '~/lib/format';
+import { exportToExcel } from '~/lib/excel';
 import { StatusBadge } from '~/components/StatusBadge';
 import { FileUploadInput } from '~/components/FileUploadInput';
 import type { Option } from '~/types';
@@ -29,7 +31,7 @@ import type {
 } from '../types';
 import {
   buildInitialItemsState,
-  applySortingToCustomerItems,
+  buildInitialSortingLines,
   getChecklistRowDisplayStatus,
 } from '../helpers/purchase-modal.helper';
 import { loadUsers } from '../helpers/purchase-options.helper';
@@ -118,13 +120,7 @@ export default function PurchaseChecklistDetailRoute() {
                 : [];
 
         setSortingLines(effectiveSorting);
-        if (effectiveSorting.length > 0) {
-          setItemsState(
-            applySortingToCustomerItems(data.items || [], effectiveSorting, initial)
-          );
-        } else {
-          setItemsState(initial);
-        }
+        setItemsState(initial);
 
         setPaymentMethod(data.payment_method || data.paymentMethod || '');
         setReceiptUrl(data.receipt_url || data.receiptUrl || '');
@@ -250,48 +246,16 @@ export default function PurchaseChecklistDetailRoute() {
       entry.rowCount += 1;
 
       if (disp === 'SORTED' && !it.is_manual_purchase) {
-        entry.sortedPcs += Number(st?.allocated_qty ?? qty);
+        const boughtQty = Number(st?.allocated_qty ?? qty);
+        entry.sortedPcs += boughtQty;
+        entry.realGotPcs += boughtQty;
       } else if (disp === 'TIDAK_DAPAT') {
         entry.rejectedPcs += qty;
       } else if (disp === 'CANCELLED') {
         entry.cancelledPcs += qty;
+        entry.realGotPcs += qty;
       } else if (!it.is_manual_purchase) {
         entry.unassignedCustomerPcs += qty;
-      }
-    }
-
-    // Add realGotPcs from sortingLines
-    if (sortingLines.length > 0) {
-      // Reset manual realGotPcs if sortingLines exist for that product
-      const seenSortingKeys = new Set<string>();
-      for (const l of sortingLines) {
-        const pName = (l.productName || 'Item').trim();
-        const key = pName.toLowerCase();
-        if (!map.has(key)) {
-          map.set(key, {
-            key,
-            productId: l.productId || null,
-            productName: pName,
-            brandName: l.brandName || '-',
-            orderedPcs: 0,
-            eligiblePcs: 0,
-            manualPlannedPcs: 0,
-            manualVerifiedBoughtPcs: 0,
-            realGotPcs: 0,
-            sortedPcs: 0,
-            rejectedPcs: 0,
-            cancelledPcs: 0,
-            unassignedCustomerPcs: 0,
-            spareStockPcs: 0,
-            rowCount: 0,
-          });
-        }
-        const entry = map.get(key)!;
-        if (!seenSortingKeys.has(key)) {
-          entry.realGotPcs = 0;
-          seenSortingKeys.add(key);
-        }
-        entry.realGotPcs += Math.max(0, Number(l.actualQty || 0));
       }
     }
 
@@ -307,7 +271,7 @@ export default function PurchaseChecklistDetailRoute() {
     }
 
     return Array.from(map.values());
-  }, [items, itemsState, rowStatusMap, sortingLines]);
+  }, [items, itemsState, rowStatusMap]);
 
   // Overall Financial & Quantity Metrics
   const overallMetrics = useMemo(() => {
@@ -346,23 +310,12 @@ export default function PurchaseChecklistDetailRoute() {
       }
     }
 
-    const totalRealGotPcs =
-      sortingLines.length > 0
-        ? sortingLines.reduce((sum, l) => sum + Math.max(0, Number(l.actualQty || 0)), 0)
-        : totalSortedPcs;
+    const totalRealGotPcs = totalSortedPcs + totalCancelledPcs;
 
     const totalSpareStockPcs = itemBreakdownList.reduce(
       (sum, b) => sum + b.spareStockPcs,
       0
     );
-
-    if (sortingLines.length > 0 && totalSortedPcs === 0) {
-      totalActualCost = sortingLines.reduce(
-        (sum, l) =>
-          sum + Math.max(0, Number(l.actualQty || 0)) * Math.max(0, Number(l.unitPrice || 0)),
-        0
-      );
-    }
 
     return {
       totalOrderedPcs,
@@ -376,7 +329,7 @@ export default function PurchaseChecklistDetailRoute() {
       totalActualCost,
       priceDiff: totalActualCost - totalEstimatedCost,
     };
-  }, [items, itemsState, rowStatusMap, sortingLines, itemBreakdownList]);
+  }, [items, itemsState, rowStatusMap, itemBreakdownList]);
 
   // Top Summary & Filter Card Counts
   const filterCounts = useMemo(() => {
@@ -619,31 +572,12 @@ export default function PurchaseChecklistDetailRoute() {
       return;
     }
 
-    const poolInfo = getRemainingSortingPoolForItem(item);
-    if (poolInfo !== null) {
-      if (poolInfo.remaining <= 0) {
-        const curV = st?.variation ?? item.variation ?? 'Default';
-        const curS = st?.size ?? item.size ?? '-';
-        setErrorMsg(
-          `Stok hasil sorting untuk "${item.product_name}" (Variant: ${curV}, Size: ${curS}) sudah habis / 0 pcs (Real Got: ${poolInfo.totalGot} pcs). Silakan gunakan tombol Reject untuk mengganti ke Variant/Size lain dari Purchase Sorting & Summary List atau tandai Reject.`
-        );
-        setRejectModalItem(item);
-        return;
-      }
-      const maxAllowed = Math.min(item.quantity, poolInfo.remaining);
-      handleItemStateChange(item.id, {
-        decision: 'BOUGHT',
-        status: 'PURCHASED',
-        allocated_qty: maxAllowed,
-        ...(poolInfo.unitPrice > 0 ? { actual_unit_price: poolInfo.unitPrice } : {}),
-      });
-    } else {
-      handleItemStateChange(item.id, {
-        decision: 'BOUGHT',
-        status: 'PURCHASED',
-        allocated_qty: st?.allocated_qty && st.allocated_qty > 0 ? st.allocated_qty : item.quantity,
-      });
-    }
+    handleItemStateChange(item.id, {
+      decision: 'BOUGHT',
+      status: 'PURCHASED',
+      allocated_qty:
+        st?.allocated_qty && st.allocated_qty > 0 ? st.allocated_qty : item.quantity,
+    });
   };
 
   const handleClickReject = (item: PurchaseItem) => {
@@ -696,32 +630,7 @@ export default function PurchaseChecklistDetailRoute() {
     newUnitPrice?: number
   ) => {
     const targetItem = items.find((i) => i.id === itemId);
-    const st = itemsState[itemId];
-    let alloc = targetItem?.quantity || 1;
-    if (targetItem && sortingLines.length > 0) {
-      const simulatedState: Record<number, ItemChecklistState> = {
-        ...itemsState,
-        [itemId]: {
-          ...(st || {
-            id: itemId,
-            order_item_id: targetItem.order_item_id || itemId,
-            status: 'PURCHASED',
-            decision: 'BOUGHT',
-            allocated_qty: targetItem.quantity,
-            max_qty: targetItem.quantity,
-            actual_unit_price: 0,
-            estimated_unit_price: 0,
-            kept_until: null,
-          }),
-          variation: newVariant,
-          size: newSize,
-        },
-      };
-      const poolInfo = getRemainingSortingPoolForItem(targetItem, simulatedState);
-      if (poolInfo && poolInfo.remaining > 0) {
-        alloc = Math.min(targetItem.quantity, poolInfo.remaining);
-      }
-    }
+    const alloc = targetItem?.quantity || 1;
 
     handleItemStateChange(itemId, {
       variation: newVariant,
@@ -755,27 +664,12 @@ export default function PurchaseChecklistDetailRoute() {
         if (!it.is_eligible_to_buy) continue;
         const curr = next[it.id];
         if (!curr) continue;
-        if (sortingLines.length > 0) {
-          const poolInfo = getRemainingSortingPoolForItem(it, next);
-          if (!poolInfo || poolInfo.remaining <= 0) {
-            continue;
-          }
-          const alloc = Math.min(it.quantity, poolInfo.remaining);
-          next[it.id] = {
-            ...curr,
-            decision: 'BOUGHT',
-            status: 'PURCHASED',
-            allocated_qty: alloc,
-            ...(poolInfo.unitPrice > 0 ? { actual_unit_price: poolInfo.unitPrice } : {}),
-          };
-        } else {
-          next[it.id] = {
-            ...curr,
-            decision: 'BOUGHT',
-            status: 'PURCHASED',
-            allocated_qty: curr.allocated_qty > 0 ? curr.allocated_qty : it.quantity,
-          };
-        }
+        next[it.id] = {
+          ...curr,
+          decision: 'BOUGHT',
+          status: 'PURCHASED',
+          allocated_qty: curr.allocated_qty > 0 ? curr.allocated_qty : it.quantity,
+        };
       }
       return next;
     });
@@ -804,12 +698,13 @@ export default function PurchaseChecklistDetailRoute() {
     setErrorMsg(null);
     setSaveSuccessMsg(null);
     try {
+      const computedSortingLines = buildInitialSortingLines(items, itemsState);
       const payload = {
         paymentMethod: paymentMethod || undefined,
         receiptUrl: receiptUrl || undefined,
         notes: notes || undefined,
         shopperId: shopperId ? Number(shopperId) : undefined,
-        sortingLines: sortingLines.length > 0 ? sortingLines : undefined,
+        sortingLines: computedSortingLines.length > 0 ? computedSortingLines : undefined,
         items: items.map((it) => {
           const st = itemsState[it.id];
           const decision =
@@ -872,6 +767,169 @@ export default function PurchaseChecklistDetailRoute() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleExportChecklistExcel = () => {
+    if (!purchase || items.length === 0) return;
+
+    const getDecision = (it: PurchaseItem) => {
+      const st = itemsState[it.id];
+      return (
+        st?.decision ||
+        it.decision ||
+        (it.status === 'PURCHASED'
+          ? 'BOUGHT'
+          : it.status === 'UNAVAILABLE'
+            ? it.purchase_notes === 'CANCEL_TO_STOCK'
+              ? 'CANCELLED'
+              : 'REJECTED'
+            : 'IDLE')
+      );
+    };
+
+    const getGroupRank = (decision: string) => {
+      if (decision === 'BOUGHT') return 1;
+      if (decision === 'REJECTED') return 2;
+      if (decision === 'CANCELLED') return 3;
+      return 4; // IDLE / Not yet allocated
+    };
+
+    const sortedItems = [...items].sort((a, b) => {
+      const rankA = getGroupRank(getDecision(a));
+      const rankB = getGroupRank(getDecision(b));
+      if (rankA !== rankB) return rankA - rankB;
+      const prodCmp = (a.product_name || '').localeCompare(b.product_name || '');
+      if (prodCmp !== 0) return prodCmp;
+      return (a.customer_name || '').localeCompare(b.customer_name || '');
+    });
+
+    const headers = [
+      'Action Group',
+      'Customer',
+      'Order Number',
+      'WA Group',
+      'Brand',
+      'Item',
+      'Variant',
+      'Size',
+      'Qty Order',
+      'Allocated Qty',
+      'Harga Item (IDR)',
+      'Status',
+      'Titip Simpan',
+      'Keterangan Variant',
+    ];
+
+    const groupRanks: number[] = [];
+
+    const rows = sortedItems.map((it) => {
+      const st = itemsState[it.id];
+      const decision = getDecision(it);
+      const rank = getGroupRank(decision);
+      groupRanks.push(rank);
+
+      const disp = rowStatusMap[it.id] || 'WAITING_FOR_PURCHASE';
+      const currentVar = st?.variation !== undefined ? st.variation : it.variation;
+      const currentSize = st?.size !== undefined ? st.size : it.size;
+      const origVar = it.variation || '';
+      const origSize = it.size || '';
+      const isVariantChanged =
+        (currentVar || '').trim().toLowerCase() !== origVar.trim().toLowerCase() ||
+        (currentSize || '').trim().toLowerCase() !== origSize.trim().toLowerCase();
+
+      const allocQty =
+        decision === 'BOUGHT'
+          ? Number(st?.allocated_qty ?? it.quantity)
+          : decision === 'REJECTED' || decision === 'CANCELLED'
+            ? 0
+            : Number(it.quantity || 1);
+
+      const unitPrice =
+        st?.actual_unit_price ??
+        Number(it.actual_price || it.estimated_price || 0) / (it.quantity || 1);
+
+      const groupLabel =
+        rank === 1
+          ? isVariantChanged
+            ? '1. Bought (Variant Changed)'
+            : '1. Bought'
+          : rank === 2
+            ? '2. Reject (Tidak Dapat)'
+            : rank === 3
+              ? '3. Cancel (To Stock)'
+              : '4. Not Yet Allocated';
+
+      const statusLabel =
+        disp === 'SORTED'
+          ? 'Sorted'
+          : disp === 'TIDAK_DAPAT'
+            ? 'Tidak Dapat'
+            : disp === 'CANCELLED'
+              ? 'Cancel (To Stock)'
+              : disp === 'AWAITING_DP'
+                ? 'Awaiting DP'
+                : disp === 'PURCHASED'
+                  ? 'Purchased'
+                  : 'Waiting For Purchase';
+
+      const keptDate = st ? st.kept_until : it.kept_until;
+      const variantNote = isVariantChanged
+        ? `Diubah dari: ${origVar || '-'} / ${origSize || '-'}`
+        : '-';
+
+      return [
+        groupLabel,
+        it.customer_name || '-',
+        it.order_number || `ORD-${it.order_id}`,
+        it.whatsapp_group_name || '-',
+        it.brand_name || '-',
+        it.product_name || 'Item',
+        currentVar || '-',
+        currentSize || '-',
+        Number(it.quantity || 1),
+        allocQty,
+        unitPrice,
+        statusLabel,
+        keptDate ? `Ya (${String(keptDate).slice(0, 10)})` : 'Tidak',
+        variantNote,
+      ];
+    });
+
+    const pNo = purchase.purchase_number || purchase.purchaseNumber || `PUR-${purchase.id}`;
+    const filename = `purchase-checklist-${pNo}-${new Date().toISOString().slice(0, 10)}`;
+
+    exportToExcel(filename, 'Purchase Allocation', headers, rows, {
+      getCellStyle: (rowIndex, colIndex) => {
+        if (colIndex !== 0 && colIndex !== 11) return undefined;
+        const rank = groupRanks[rowIndex];
+        if (rank === 1) {
+          return {
+            fill: { fgColor: { rgb: 'D1FAE5' } },
+            font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: '065F46' } },
+            alignment: { vertical: 'center', horizontal: 'center' },
+          };
+        }
+        if (rank === 2) {
+          return {
+            fill: { fgColor: { rgb: 'FFE4E6' } },
+            font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: '9F1239' } },
+            alignment: { vertical: 'center', horizontal: 'center' },
+          };
+        }
+        if (rank === 3) {
+          return {
+            fill: { fgColor: { rgb: 'FEF3C7' } },
+            font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: '92400E' } },
+            alignment: { vertical: 'center', horizontal: 'center' },
+          };
+        }
+        return {
+          fill: { fgColor: { rgb: 'F1F5F9' } },
+          font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: '475569' } },
+          alignment: { vertical: 'center', horizontal: 'center' },
+        };
+      },
+    });
   };
 
   const renderRowStatusBadge = (
@@ -968,7 +1026,7 @@ export default function PurchaseChecklistDetailRoute() {
   const purchaseNo = purchase.purchase_number || purchase.purchaseNumber || `PUR-${purchase.id}`;
   const batchNo = purchase.batch_number || purchase.batchNumber || 1;
   const unverifiedDpPcs = filterCounts.AWAITING_DP.pcs;
-  const isAwaitingPurchase = purchase.status === 'WAITING_PURCHASE' && !hasSortingLines;
+  const isAwaitingPurchase = false;
 
   return (
     <div className="space-y-5 pb-20">
@@ -1614,6 +1672,16 @@ export default function PurchaseChecklistDetailRoute() {
             >
               <span>Reset ke Idle</span>
             </button>
+            <button
+              type="button"
+              onClick={handleExportChecklistExcel}
+              disabled={items.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 transition cursor-pointer disabled:opacity-50"
+              title="Export semua data checklist ke Excel (urut: Bought, Reject, Cancel, Not Yet Allocated)"
+            >
+              <Download size={13} />
+              <span>Export Excel</span>
+            </button>
           </div>
         </div>
 
@@ -1963,37 +2031,13 @@ export default function PurchaseChecklistDetailRoute() {
       </div>
       )}
 
-      {/* Purchase Sorting & Summary List Modal */}
+      {/* Purchase Sorting & Summary List Modal (View Only) */}
       <PurchaseSummaryModal
         open={openSortingModal}
         purchase={purchase}
+        items={items}
+        itemsState={itemsState}
         onClose={() => setOpenSortingModal(false)}
-        onProceedToAssignment={async (lines) => {
-          setSortingLines(lines);
-          setOpenSortingModal(false);
-          try {
-            const newProductSpecs = lines
-              .filter((l) => l.productId)
-              .map((l) => ({
-                productId: l.productId,
-                variant: l.variant,
-                size: l.size,
-                buyPrice: l.unitPrice,
-              }));
-
-            await api.put(`/purchases/${purchase.id}`, {
-              status: 'SORTING',
-              sortingLines: lines,
-              newProductSpecs,
-            });
-            await fetchPurchaseDetail(lines);
-          } catch (err) {
-            console.warn('Could not update status to SORTING:', err);
-            setItemsState((prev) =>
-              applySortingToCustomerItems(items, lines, prev)
-            );
-          }
-        }}
       />
 
       {/* Reject Pop-up: "Ubah Variant atau Tidak?" */}

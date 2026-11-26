@@ -36,40 +36,87 @@ export function getChecklistRowDisplayStatus(
   return 'WAITING_FOR_PURCHASE';
 }
 
-export function buildInitialSortingLines(items: PurchaseItem[] = []): BulkSortingLine[] {
+export function buildInitialSortingLines(
+  items: PurchaseItem[] = [],
+  itemsState?: Record<number, ItemChecklistState>
+): BulkSortingLine[] {
   const map = new Map<string, BulkSortingLine>();
 
   for (const it of items) {
+    const st = itemsState?.[it.id];
     const prodName = (it.product_name || 'Unnamed Product').trim();
-    const variantLabel = (it.variation?.trim() || it.color?.trim() || 'Default');
-    const sizeLabel = (it.size?.trim() || '-');
+    const origVariant = it.variation?.trim() || it.color?.trim() || 'Default';
+    const origSize = it.size?.trim() || '-';
+    const activeVariant =
+      st?.variation !== undefined ? st.variation?.trim() || 'Default' : origVariant;
+    const activeSize =
+      st?.size !== undefined ? st.size?.trim() || '-' : origSize;
 
     const normProd = prodName.toLowerCase();
-    const normVariant = variantLabel.toLowerCase();
-    const normSize = sizeLabel.toLowerCase();
-    const rowKey = `${normProd}__${normVariant}__${normSize}`;
+    const origKey = `${normProd}__${origVariant.toLowerCase()}__${origSize.toLowerCase()}`;
+    const activeKey = `${normProd}__${activeVariant.toLowerCase()}__${activeSize.toLowerCase()}`;
 
-    const existing = map.get(rowKey);
     const qty = Number(it.quantity || 1);
-    const unitPrice = Number(it.actual_price || it.estimated_price || 0) / (qty || 1);
-    const boughtQty = it.status === 'UNAVAILABLE' ? 0 : qty;
+    const unitPrice =
+      st?.actual_unit_price !== undefined && st.actual_unit_price > 0
+        ? st.actual_unit_price
+        : Number(it.actual_price || it.estimated_price || 0) / (qty || 1);
 
-    if (existing) {
-      existing.plannedQty += qty;
-      existing.actualQty += boughtQty;
+    const decision: 'IDLE' | 'BOUGHT' | 'REJECTED' | 'CANCELLED' =
+      st?.decision ||
+      it.decision ||
+      (it.status === 'PURCHASED'
+        ? 'BOUGHT'
+        : it.status === 'UNAVAILABLE'
+          ? it.purchase_notes === 'CANCEL_TO_STOCK'
+            ? 'CANCELLED'
+            : 'REJECTED'
+          : 'IDLE');
+
+    const realGotQty =
+      decision === 'BOUGHT'
+        ? Math.max(0, Number(st?.allocated_qty ?? qty))
+        : decision === 'CANCELLED'
+          ? qty
+          : 0;
+
+    const existingOrig = map.get(origKey);
+    if (existingOrig) {
+      existingOrig.plannedQty += qty;
     } else {
-      map.set(rowKey, {
-        key: rowKey,
+      map.set(origKey, {
+        key: origKey,
         productId: it.product_id,
         productName: prodName,
         brandName: it.brand_name,
-        variant: variantLabel,
-        size: sizeLabel,
+        variant: origVariant,
+        size: origSize,
         plannedQty: qty,
-        actualQty: boughtQty,
+        actualQty: 0,
         unitPrice,
         isAdditional: false,
       });
+    }
+
+    if (realGotQty > 0) {
+      const existingActive = map.get(activeKey);
+      if (existingActive) {
+        existingActive.actualQty += realGotQty;
+        if (unitPrice > 0) existingActive.unitPrice = unitPrice;
+      } else {
+        map.set(activeKey, {
+          key: activeKey,
+          productId: it.product_id,
+          productName: prodName,
+          brandName: it.brand_name,
+          variant: activeVariant,
+          size: activeSize,
+          plannedQty: 0,
+          actualQty: realGotQty,
+          unitPrice,
+          isAdditional: activeKey !== origKey,
+        });
+      }
     }
   }
 

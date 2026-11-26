@@ -37,6 +37,7 @@ export function CrudPage({
   renderActions,
   bulkStatus,
   importConfig,
+  headerActions,
   topContent,
   entityName,
   extraQuery,
@@ -162,6 +163,7 @@ export function CrudPage({
             >
               <Download size={15} className="text-brand-500" /> Export Excel
             </button>
+            {headerActions}
             {canCreate && (
               <button
                 className="btn-primary"

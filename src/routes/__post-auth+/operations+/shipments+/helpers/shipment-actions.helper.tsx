@@ -1,21 +1,26 @@
 import React from 'react';
-import { Eye, Split } from 'lucide-react';
+import { Eye, Split, Trash2 } from 'lucide-react';
 import { getShipmentOrders, isShipmentFullyPaid, type Shipment } from '../types';
 
 interface RenderShipmentRowActionsProps {
   row: Shipment;
   onOpenDetail: (row: Shipment) => void;
   onOpenSplit?: (row: Shipment) => void;
+  onDelete?: (row: Shipment) => void;
 }
 
 export function renderShipmentRowActions({
   row,
   onOpenDetail,
   onOpenSplit,
+  onDelete,
 }: RenderShipmentRowActionsProps) {
   const isMultiOrder = getShipmentOrders(row).length > 1;
   const fullyPaid = isShipmentFullyPaid(row);
   const showSplit = isMultiOrder && !['DELIVERED', 'COMPLETED'].includes(row.status);
+  const canDelete = ['WAITING_VERIFICATION', 'WAITING_PACKING', 'PACKED', 'READY'].includes(
+    row.status
+  );
 
   return (
     <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
@@ -52,6 +57,17 @@ export function renderShipmentRowActions({
       >
         <Eye size={15} />
       </button>
+      {canDelete && onDelete && (
+        <button
+          type="button"
+          onClick={() => onDelete(row)}
+          className="inline-flex items-center justify-center px-2 py-1.5 h-8 min-w-[34px] rounded-xl border border-rose-200 bg-rose-50 text-rose-600 shadow-2xs hover:bg-rose-100 hover:text-rose-800 hover:border-rose-300 transition cursor-pointer"
+          title="Delete Shipment"
+          aria-label="Delete Shipment"
+        >
+          <Trash2 size={14} />
+        </button>
+      )}
     </div>
   );
 }
