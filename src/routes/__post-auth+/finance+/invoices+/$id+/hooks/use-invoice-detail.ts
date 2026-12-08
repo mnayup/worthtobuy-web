@@ -179,6 +179,16 @@ export function useInvoiceDetail(id?: string, fromOrders?: boolean) {
 
   useEffect(() => { load(); }, [id]);
 
+  useEffect(() => {
+    const invNum = invoice?.invoice_number || invoice?.invoiceNumber;
+    if (!invNum) return;
+    const prevTitle = document.title;
+    document.title = invNum;
+    return () => {
+      document.title = prevTitle;
+    };
+  }, [invoice?.invoice_number, invoice?.invoiceNumber]);
+
   const sortedPayments = useMemo(() => {
     if (!invoice?.payments) return [];
     const list = [...invoice.payments];

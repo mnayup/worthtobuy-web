@@ -44,7 +44,7 @@ export function InvoiceA4Paper({
     <article
       className={
         'invoice-paper invoice-paper-a4 mx-auto max-w-[980px] overflow-hidden ' +
-        'rounded-[1.75rem] border border-brand-200/80 shadow-card'
+        'print:overflow-visible rounded-[1.75rem] border border-brand-200/80 shadow-card'
       }
     >
       <InvoiceA4Header
@@ -54,7 +54,7 @@ export function InvoiceA4Paper({
         activeDisplayMode={activeDisplayMode}
       />
 
-      <div className="p-5 sm:p-6 print:p-2">
+      <div className="p-5 sm:p-6 print:px-4 print:py-3">
         <InvoiceA4StageBanner
           invoice={invoice}
           activeDisplayMode={activeDisplayMode}

@@ -28,26 +28,41 @@ export function MobileInvoiceFooter({
     3, 1, 4, 1, 5, 2, 4, 1, 5, 2, 4, 1, 3, 2, 5, 1, 4, 2, 4, 3, 1, 3, 2, 4,
   ];
 
+  const isOrderUnavailable = (ord: any) =>
+    ord?.status === 'UNAVAILABLE' ||
+    (Array.isArray(ord?.items) &&
+      ord.items.length > 0 &&
+      ord.items.every(
+        (it: any) => (it.fulfillment_status || it.fulfillmentStatus) === 'UNAVAILABLE'
+      ));
+
   const totalServiceFee = (invoice.orders || []).reduce(
-    (acc: number, link: any) =>
-      acc + Number(link.order?.service_fee ?? link.order?.serviceFee ?? 0),
+    (acc: number, link: any) => {
+      if (isOrderUnavailable(link.order)) return acc;
+      return acc + Number(link.order?.service_fee ?? link.order?.serviceFee ?? 0);
+    },
     0
   );
   const totalShipping = (invoice.orders || []).reduce(
-    (acc: number, link: any) =>
-      acc +
-      Number(
-        link.order?.customer_shipping ??
-          link.order?.customerShipping ??
-          link.order?.local_shipping ??
-          link.order?.localShipping ??
-          0
-      ),
+    (acc: number, link: any) => {
+      if (isOrderUnavailable(link.order)) return acc;
+      return (
+        acc +
+        Number(
+          link.order?.customer_shipping ??
+            link.order?.customerShipping ??
+            link.order?.local_shipping ??
+            link.order?.localShipping ??
+            0
+        )
+      );
+    },
     0
   );
   // Aggregate all additional fees across orders
   const allAdditionalFees: Array<{ name: string; amount: number }> = [];
   (invoice.orders || []).forEach((link: any) => {
+    if (isOrderUnavailable(link.order)) return;
     const raw = link.order?.additional_fees ?? link.order?.additionalFees;
     if (Array.isArray(raw)) {
       raw.forEach((f: any) => {
@@ -68,9 +83,16 @@ export function MobileInvoiceFooter({
   });
 
   const totalAdditionalFee = allAdditionalFees.reduce((sum, f) => sum + f.amount, 0);
+  const totalDiscount = (invoice.orders || []).reduce(
+    (acc: number, link: any) => {
+      if (isOrderUnavailable(link.order)) return acc;
+      return acc + Number(link.order?.discount ?? 0);
+    },
+    0
+  );
   const totalProductSubtotal = Math.max(
     0,
-    totalBill - totalServiceFee - totalShipping - totalAdditionalFee
+    totalBill - totalServiceFee - totalShipping - totalAdditionalFee + totalDiscount
   );
 
   return (
@@ -81,7 +103,7 @@ export function MobileInvoiceFooter({
           Billing Summary
         </p>
         <div className="space-y-1.5">
-          {totalProductSubtotal > 0 && (totalServiceFee > 0 || totalShipping > 0 || allAdditionalFees.length > 0) && (
+          {totalProductSubtotal > 0 && (totalServiceFee > 0 || totalShipping > 0 || allAdditionalFees.length > 0 || totalDiscount > 0) && (
             <div className="flex items-center justify-between text-brand-600">
               <span>Product Subtotal:</span>
               <span className="font-semibold">{money(totalProductSubtotal)}</span>
@@ -105,6 +127,12 @@ export function MobileInvoiceFooter({
               <span className="font-bold">{money(af.amount)}</span>
             </div>
           ))}
+          {totalDiscount > 0 && (
+            <div className="flex items-center justify-between text-emerald-700 font-semibold">
+              <span>Discount:</span>
+              <span className="font-bold">- {money(totalDiscount)}</span>
+            </div>
+          )}
 
           <div className="flex items-center justify-between">
             <span className="text-brand-600 font-medium">Total Order Value:</span>

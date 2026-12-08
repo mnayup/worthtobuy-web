@@ -50,13 +50,15 @@ function groupOrderItems(items: any[]): GroupedInvoiceItem[] {
     );
     const bundleKey = bundleName ? `${productId}___${bundleName}` : '';
     const qty = Number(item.quantity || 1);
-    const rawUnitPrice = Number(
+    const explicitUnitPrice =
       item.unit_price_foreign ??
-        item.unitPriceForeign ??
-        item.target_price_idr ??
-        item.targetPriceIdr ??
-        0
-    );
+      item.unitPriceForeign ??
+      item.target_price_idr ??
+      item.targetPriceIdr;
+    const hasExplicitPrice =
+      explicitUnitPrice !== undefined &&
+      explicitUnitPrice !== null &&
+      explicitUnitPrice !== '';
     const prodSellingPrice = Number(
       item.product?.selling_price ?? item.product?.sellingPrice ?? 0
     );
@@ -69,7 +71,7 @@ function groupOrderItems(items: any[]): GroupedInvoiceItem[] {
       item.size || '',
       prodSellingPrice
     );
-    const unitPrice = rawUnitPrice > 0 ? rawUnitPrice : resolvedSellPrice;
+    const unitPrice = hasExplicitPrice ? Number(explicitUnitPrice) : resolvedSellPrice;
     const subtotal = unitPrice * qty;
     const photo =
       item.photo_url ||
@@ -212,7 +214,7 @@ export function InvoiceA4OrdersTable({
   } | null>(null);
 
   const thCls =
-    'px-2.5 py-2 text-[10px] font-extrabold uppercase tracking-wider text-brand-700 border-b border-brand-200 whitespace-nowrap';
+    'px-2.5 py-2 print:px-1.5 print:py-1.5 text-[10px] print:text-[9px] font-extrabold uppercase tracking-wider text-brand-700 border-b border-brand-200 whitespace-nowrap';
 
   // Build product signature map across the entire invoice to detect duplicate items
   const duplicateKeys = useMemo(() => {
@@ -331,9 +333,9 @@ export function InvoiceA4OrdersTable({
       )}
 
       {/* Unified Consolidated Financial Table Grouped by Event */}
-      <div className="overflow-hidden rounded-xl border border-brand-300 bg-white shadow-2xs">
-        <div className="overflow-x-auto scrollbar-thin">
-          <table className="min-w-full border-collapse text-xs">
+      <div className="overflow-hidden print:overflow-visible rounded-xl border border-brand-300 bg-white shadow-2xs print:shadow-none">
+        <div className="overflow-x-auto print:overflow-visible scrollbar-thin">
+          <table className="min-w-full border-collapse text-xs print:text-[10px]">
             <thead className="bg-brand-100/90">
               <tr>
                 <th className={`${thCls} text-left`}>Order Number</th>

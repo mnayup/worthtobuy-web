@@ -81,9 +81,16 @@ export function PublicInvoiceFinancialCard({
   });
 
   const totalAdditionalFee = allAdditionalFees.reduce((sum, f) => sum + f.amount, 0);
+  const totalDiscount = (invoice?.orders || []).reduce(
+    (sum: number, link: any) => {
+      if (isOrderUnavailable(link.order)) return sum;
+      return sum + Number(link.order?.discount ?? 0);
+    },
+    0
+  );
   const productSubtotal = Math.max(
     0,
-    totalBill - totalServiceFee - totalShipping - totalAdditionalFee
+    totalBill - totalServiceFee - totalShipping - totalAdditionalFee + totalDiscount
   );
 
   return (
@@ -120,6 +127,12 @@ export function PublicInvoiceFinancialCard({
             <span className="font-bold">{money(af.amount)}</span>
           </div>
         ))}
+        {totalDiscount > 0 && (
+          <div className="flex items-center justify-between text-emerald-700">
+            <span>Discount:</span>
+            <span className="font-bold">- {money(totalDiscount)}</span>
+          </div>
+        )}
         <div
           className={
             'flex items-center justify-between border-t border-brand-100 ' +

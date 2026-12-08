@@ -77,16 +77,53 @@ export function InvoiceA4FinancialBox({
   });
 
   const totalAdditionalFee = allAdditionalFees.reduce((sum, f) => sum + f.amount, 0);
+  const totalDiscount = (invoice.orders || []).reduce(
+    (acc: number, link: any) => {
+      if (isOrderUnavailable(link.order)) return acc;
+      return acc + Number(link.order?.discount ?? 0);
+    },
+    0
+  );
   const totalProductSubtotal = Math.max(
     0,
-    totalBill - totalServiceFee - totalShipping - totalAdditionalFee
+    totalBill - totalServiceFee - totalShipping - totalAdditionalFee + totalDiscount
   );
 
   const depositUsed = Number(invoice.depositAmount || invoice.deposit_amount || 0);
+  const paidDeductibleRefunds = (invoice.refunds || [])
+    .filter(
+      (r: any) =>
+        !r.deleted_at &&
+        r.status === 'PAID' &&
+        ['MANUAL', 'OVERPAYMENT'].includes(String(r.source || '').toUpperCase())
+    )
+    .reduce((sum: number, r: any) => sum + Number(r.amount || 0), 0);
+  const grossPaid = paidAmount + paidDeductibleRefunds;
+  const isDpScheme =
+    invoice.billingModel === 'DP' ||
+    invoice.billing_model === 'DP' ||
+    Number(invoice.dpAmount ?? invoice.dp_amount ?? 0) > 0;
+
+  const renderPaidSummary = (paidLabel: string, negative = false) =>
+    paidDeductibleRefunds > 0 ? (
+      <>
+        <SummaryLine label="Verified Payments Received" value={money(grossPaid)} />
+        <SummaryLine label="Refunded (Overpayment / Manual)" value={`- ${money(paidDeductibleRefunds)}`} />
+        <SummaryLine
+          label={`${paidLabel} (Net)`}
+          value={negative ? `- ${money(paidAmount)}` : money(paidAmount)}
+        />
+      </>
+    ) : (
+      <SummaryLine
+        label={paidLabel}
+        value={negative ? `- ${money(paidAmount)}` : money(paidAmount)}
+      />
+    );
 
   const renderBreakdown = () => (
     <>
-      {totalServiceFee > 0 || totalShipping > 0 || allAdditionalFees.length > 0 ? (
+      {totalServiceFee > 0 || totalShipping > 0 || allAdditionalFees.length > 0 || totalDiscount > 0 ? (
         <>
           <SummaryLine label="Product Subtotal" value={money(totalProductSubtotal)} />
           {totalServiceFee > 0 && (
@@ -108,6 +145,9 @@ export function InvoiceA4FinancialBox({
               value={money(af.amount)}
             />
           ))}
+          {totalDiscount > 0 && (
+            <SummaryLine label="Discount" value={`- ${money(totalDiscount)}`} />
+          )}
           <SummaryLine label="Total Order Value" value={money(totalBill)} strong />
         </>
       ) : (
@@ -125,7 +165,7 @@ export function InvoiceA4FinancialBox({
   return (
     <div
       className={
-        'mt-3.5 grid gap-4 lg:grid-cols-[1fr_320px] print:grid-cols-[1fr_300px] items-start'
+        'mt-3.5 grid gap-4 lg:grid-cols-[1fr_320px] print:grid-cols-[1fr_275px] print:gap-3 items-start'
       }
       style={{ breakInside: 'avoid', pageBreakInside: 'avoid' }}
     >
@@ -210,7 +250,7 @@ export function InvoiceA4FinancialBox({
         ) : activeDisplayMode === 'SETTLEMENT' ? (
           <>
             {renderBreakdown()}
-            <SummaryLine label="Already Paid (DP)" value={`- ${money(paidAmount)}`} />
+            {renderPaidSummary(isDpScheme ? 'Already Paid (DP)' : 'Already Paid', true)}
             <div className="my-1.5 rounded-lg bg-cherry-100/90 border border-cherry-300 p-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-black text-cherry-950">
@@ -225,7 +265,7 @@ export function InvoiceA4FinancialBox({
         ) : activeDisplayMode === 'PAID' ? (
           <>
             {renderBreakdown()}
-            <SummaryLine label="Total Paid" value={money(paidAmount)} />
+            {renderPaidSummary('Total Paid')}
             <div className="my-1.5 rounded-lg bg-emerald-100/90 border border-emerald-300 p-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-black text-emerald-950">
@@ -247,7 +287,7 @@ export function InvoiceA4FinancialBox({
                 strong
               />
             )}
-            <SummaryLine label="Total Paid" value={money(paidAmount)} />
+            {renderPaidSummary('Total Paid')}
             <SummaryLine
               label="Outstanding Balance (Sisa Tagihan)"
               value={money(outstandingAmount)}

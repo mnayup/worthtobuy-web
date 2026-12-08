@@ -12,7 +12,7 @@ export function InvoiceA4PaymentHistory({
   paymentsChronological,
 }: InvoiceA4PaymentHistoryProps) {
   return (
-    <section className="print-only print-payment-history mt-8 border-t border-brand-100 pt-6">
+    <section className="print-only print-payment-history mt-8 print:mt-5 border-t border-brand-100 pt-6 print:pt-4">
       <div className="mb-3 flex items-end justify-between gap-4">
         <div>
           <p className="text-sm font-black uppercase tracking-[.08em] text-brand-900">

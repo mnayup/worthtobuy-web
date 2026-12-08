@@ -30,7 +30,7 @@ export default function PostAuthLayout() {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-transparent">
+    <div className="flex h-screen overflow-hidden bg-transparent print:block print:h-auto print:overflow-visible">
       <div className="no-print hidden lg:block">
         <Sidebar
           collapsed={collapsed}
@@ -49,7 +49,7 @@ export default function PostAuthLayout() {
         </div>
       )}
 
-      <div className="relative flex min-w-0 flex-1 flex-col">
+      <div className="relative flex min-w-0 flex-1 flex-col print:block print:overflow-visible">
         <header className="no-print relative z-30 flex h-[72px] items-center justify-between overflow-visible border-b border-slate-200/80 bg-white/95 px-4 backdrop-blur-md sm:px-6 shadow-xs">
           <div className="flex items-center gap-3">
             <button
@@ -76,7 +76,7 @@ export default function PostAuthLayout() {
           </div>
         </header>
 
-        <main className="min-w-0 flex-1 overflow-y-auto p-4 scrollbar-thin sm:p-6 lg:p-8">
+        <main className="min-w-0 flex-1 overflow-y-auto p-4 scrollbar-thin sm:p-6 lg:p-8 print:overflow-visible print:p-0 print:m-0">
           <Outlet />
         </main>
       </div>

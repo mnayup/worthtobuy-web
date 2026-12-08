@@ -139,7 +139,11 @@ select:not([multiple]) {
     color-adjust: exact !important;
   }
 
-  body {
+  html, body {
+    height: auto !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
     background: white !important;
     color: #0f172a !important;
   }
@@ -165,8 +169,10 @@ select:not([multiple]) {
     padding: 0 !important;
     margin: 0 !important;
     background: white !important;
+    animation: none !important;
+    transform: none !important;
   }
-  
+
   .invoice-paper-a4 {
     box-shadow: none !important;
     border: none !important;
@@ -175,6 +181,25 @@ select:not([multiple]) {
     width: 100% !important;
     margin: 0 !important;
     padding: 0 !important;
+    overflow: visible !important;
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+  }
+
+  .invoice-paper-a4 .overflow-x-auto,
+  .invoice-paper-a4 .overflow-hidden {
+    overflow: visible !important;
+  }
+
+  .invoice-paper-a4 table {
+    width: 100% !important;
+  }
+
+  .invoice-paper-a4 thead {
+    display: table-header-group;
+  }
+
+  .invoice-paper-a4 tr {
     break-inside: avoid;
     page-break-inside: avoid;
   }

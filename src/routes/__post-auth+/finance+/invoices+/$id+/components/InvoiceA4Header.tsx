@@ -38,7 +38,8 @@ export function InvoiceA4Header({
   return (
     <>
       <header
-        className="border-b-2 border-brand-900 bg-white px-6 py-4 sm:px-8 sm:py-5 text-brand-950"
+        className="border-b-2 border-brand-900 bg-white px-6 py-4 sm:px-8 sm:py-5 print:px-4 print:py-3 text-brand-950"
+        style={{ breakInside: 'avoid', pageBreakInside: 'avoid' }}
       >
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-center gap-3.5">
@@ -112,8 +113,9 @@ export function InvoiceA4Header({
       <div
         className={
           'grid gap-4 border-b border-brand-200 bg-white px-6 py-4 sm:px-8 ' +
-          'sm:grid-cols-2 text-xs'
+          'print:px-4 print:py-3 sm:grid-cols-2 text-xs'
         }
+        style={{ breakInside: 'avoid', pageBreakInside: 'avoid' }}
       >
         <div>
           <p className="text-[10px] font-black uppercase text-brand-500 tracking-wider">
