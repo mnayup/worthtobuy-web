@@ -1047,9 +1047,6 @@ export default function PurchaseChecklistDetailRoute() {
                 <h1 className="text-lg sm:text-xl font-black tracking-tight text-brand-900">
                   {purchaseNo}
                 </h1>
-                <span className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 border border-indigo-200/80 px-2 py-0.5 text-xs font-bold text-indigo-700">
-                  <Layers size={12} /> Batch {batchNo}
-                </span>
                 <StatusBadge value={purchase.status || 'WAITING_PURCHASE'} />
                 {purchase.period?.name && (
                   <span className="rounded-lg bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-brand-700">

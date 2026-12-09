@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, PackageSearch } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { StatusBadge } from '~/components/StatusBadge';
 import { date, money } from '~/lib/format';
 
@@ -20,8 +20,6 @@ export function CustomerOrdersSection({
   pageSize,
   onPageChange,
 }: CustomerOrdersSectionProps) {
-  const navigate = useNavigate();
-
   return (
     <section className="card overflow-hidden">
       <div
@@ -47,12 +45,9 @@ export function CustomerOrdersSection({
       <div className="divide-y divide-brand-50">
         {orders.length ? (
           orders.map((order: any) => (
-            <button
+            <Link
               key={order.id}
-              onClick={() => {
-                const num = order.order_number || order.orderNumber;
-                navigate(`/orders?search=${encodeURIComponent(num)}`);
-              }}
+              to={`/orders?search=${encodeURIComponent(order.order_number || order.orderNumber)}`}
               className={
                 'flex w-full items-center justify-between gap-4 px-5 py-4 ' +
                 'text-left hover:bg-brand-50 transition'
@@ -81,7 +76,7 @@ export function CustomerOrdersSection({
                 </p>
                 <StatusBadge value={order.status} />
               </div>
-            </button>
+            </Link>
           ))
         ) : (
           <p className="p-8 text-center text-sm font-medium text-brand-400">

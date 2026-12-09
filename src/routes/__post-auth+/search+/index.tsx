@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Boxes,
   CircleDollarSign,
@@ -61,7 +61,6 @@ export async function loader(query: string): Promise<SearchResponse> {
 }
 
 export default function SearchRoute() {
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState(searchParams.get('q') || '');
   const debouncedQuery = useDebouncedValue(query.trim(), 350);
@@ -168,24 +167,24 @@ export default function SearchRoute() {
                       </div>
                     </div>
                     {browsePaths[group.key] && (
-                      <button
-                        onClick={() => navigate(`${browsePaths[group.key]}?search=${encodeURIComponent(data.query)}`)}
+                      <Link
+                        to={`${browsePaths[group.key]}?search=${encodeURIComponent(data.query)}`}
                         className="text-xs font-black text-cherry-600 hover:text-cherry-700 transition"
                       >
                         View all
-                      </button>
+                      </Link>
                     )}
                   </div>
                   <div className="divide-y divide-brand-50">
                     {group.items.map((item) => (
-                      <button
+                      <Link
                         key={`${group.key}-${item.id}`}
-                        onClick={() => navigate(item.href)}
+                        to={item.href}
                         className="block w-full px-5 py-3.5 text-left transition hover:bg-brand-50/70"
                       >
                         <p className="text-sm font-bold text-brand-900">{item.title}</p>
                         <p className="mt-1 text-xs font-medium text-brand-500">{item.subtitle}</p>
-                      </button>
+                      </Link>
                     ))}
                   </div>
                 </section>

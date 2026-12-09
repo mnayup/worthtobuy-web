@@ -1,5 +1,5 @@
 import React from 'react';
-import type { NavigateFunction } from 'react-router-dom';
+import { Link, type NavigateFunction } from 'react-router-dom';
 import { MessageCircle, ReceiptText, RefreshCw } from 'lucide-react';
 import { money } from '~/lib/format';
 import { StatusBadge } from '~/components/StatusBadge';
@@ -193,20 +193,25 @@ export function renderOrderActions(
 
   return (
     <div className="flex gap-1.5">
-      <button
-        onClick={() => {
-          if (invoiceId) {
-            navigate(`/invoices/${invoiceId}?from=orders`);
-          } else {
-            setInvoiceModal(row.id);
-          }
-        }}
-        className="inline-flex items-center justify-center px-2.5 py-1.5 h-8 min-w-[34px] rounded-xl border border-indigo-200 bg-indigo-50/70 text-indigo-600 shadow-2xs hover:bg-indigo-100 hover:text-indigo-700 hover:border-indigo-300 transition cursor-pointer"
-        title={invoiceId ? 'Open Invoice' : 'Create Invoice'}
-        aria-label={invoiceId ? 'Open Invoice' : 'Create Invoice'}
-      >
-        <ReceiptText size={15} />
-      </button>
+      {invoiceId ? (
+        <Link
+          to={`/invoices/${invoiceId}?from=orders`}
+          className="inline-flex items-center justify-center px-2.5 py-1.5 h-8 min-w-[34px] rounded-xl border border-indigo-200 bg-indigo-50/70 text-indigo-600 shadow-2xs hover:bg-indigo-100 hover:text-indigo-700 hover:border-indigo-300 transition cursor-pointer"
+          title="Open Invoice"
+          aria-label="Open Invoice"
+        >
+          <ReceiptText size={15} />
+        </Link>
+      ) : (
+        <button
+          onClick={() => setInvoiceModal(row.id)}
+          className="inline-flex items-center justify-center px-2.5 py-1.5 h-8 min-w-[34px] rounded-xl border border-indigo-200 bg-indigo-50/70 text-indigo-600 shadow-2xs hover:bg-indigo-100 hover:text-indigo-700 hover:border-indigo-300 transition cursor-pointer"
+          title="Create Invoice"
+          aria-label="Create Invoice"
+        >
+          <ReceiptText size={15} />
+        </button>
+      )}
     </div>
   );
 }

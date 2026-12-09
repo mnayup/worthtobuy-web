@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Eye, MessageCircle, ExternalLink, Link2 } from 'lucide-react';
 import { CrudPage } from '~/components/CrudPage';
 import { StatusBadge } from '~/components/StatusBadge';
@@ -20,7 +20,6 @@ export async function loader() {
 export default function CustomersRoute() {
   const { hasPermission } = useAuth();
   const { showSuccess } = useNotification();
-  const navigate = useNavigate();
   const [waGroupOptions, setWaGroupOptions] = useState<Option[]>([]);
 
   useEffect(() => {
@@ -270,14 +269,14 @@ export default function CustomersRoute() {
                 <Link2 size={15} />
               </button>
             )}
-            <button
-              onClick={() => navigate(`/customers/${row.id}`)}
+            <Link
+              to={`/customers/${row.id}`}
               className="inline-flex items-center justify-center px-2.5 py-1.5 h-8 min-w-[34px] rounded-xl border border-brand-200 bg-white text-brand-600 shadow-2xs hover:bg-brand-50 hover:text-brand-900 hover:border-brand-300 transition cursor-pointer"
               title="Customer 360°"
               aria-label="Customer 360°"
             >
               <Eye size={15} />
-            </button>
+            </Link>
           </div>
         );
       }}

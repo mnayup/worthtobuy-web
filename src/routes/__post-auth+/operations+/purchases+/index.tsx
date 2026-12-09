@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Eye, Layers } from 'lucide-react';
 import { CrudPage } from '~/components/CrudPage';
 import { StatusBadge } from '~/components/StatusBadge';
@@ -29,7 +29,6 @@ export async function loader() {
 }
 
 export default function PurchasesRoute() {
-  const navigate = useNavigate();
   const [selectedPurchaseForSummary, setSelectedPurchaseForSummary] = useState<Purchase | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [summary, setSummary] = useState<Record<string, number>>({});
@@ -353,24 +352,13 @@ export default function PurchasesRoute() {
             exportValue: (row) => row.purchase_number || row.purchaseNumber,
             render: (row) => (
               <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => navigate(`/purchases/${row.id}`)}
+                <Link
+                  to={`/purchases/${row.id}`}
                   className="font-mono font-bold text-brand-900 hover:text-indigo-700 hover:underline text-xs cursor-pointer"
                   title="Buka Consolidated Event Purchase Checklist & Customer Allocation"
                 >
                   {row.purchase_number || row.purchaseNumber}
-                </button>
-                {(row.batch_number || row.batchNumber) && (
-                  <span
-                    className={
-                      'rounded bg-indigo-50 px-1.5 py-0.5 ' +
-                      'text-[10px] font-bold text-indigo-700'
-                    }
-                  >
-                    B{row.batch_number || row.batchNumber}
-                  </span>
-                )}
+                </Link>
               </div>
             ),
           },
@@ -468,15 +456,14 @@ export default function PurchasesRoute() {
               >
                 <Layers size={15} />
               </button>
-              <button
-                type="button"
-                onClick={() => navigate(`/purchases/${row.id}`)}
+              <Link
+                to={`/purchases/${row.id}`}
                 className="inline-flex items-center justify-center h-8 w-8 min-w-[32px] rounded-xl border border-brand-200 bg-white text-brand-700 shadow-2xs hover:bg-brand-50 hover:text-brand-900 hover:border-brand-300 transition cursor-pointer"
                 title="Open Consolidated Event Purchase Checklist & Allocation Page"
                 aria-label="Open Consolidated Event Purchase Checklist & Allocation Page"
               >
                 <Eye size={15} />
-              </button>
+              </Link>
             </div>
           );
         }}

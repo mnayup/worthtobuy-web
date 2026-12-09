@@ -1,5 +1,5 @@
 import { ArrowLeft, MessageCircle } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 
 interface CustomerHeaderProps {
   fullName: string;
@@ -16,20 +16,18 @@ export function CustomerHeader({
   city,
   phone,
 }: CustomerHeaderProps) {
-  const navigate = useNavigate();
-
   return (
     <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
       <div>
-        <button
-          onClick={() => navigate('/customers')}
+        <Link
+          to="/customers"
           className={
             'mb-3 inline-flex items-center gap-2 text-sm font-extrabold ' +
             'text-brand-500 hover:text-brand-900 transition'
           }
         >
           <ArrowLeft size={17} /> Back to Customers
-        </button>
+        </Link>
         <h1 className="text-3xl font-black text-brand-900 tracking-tight">{fullName}</h1>
         <p className="mt-1 text-sm font-semibold text-brand-500">
           {customerCode} • {whatsapp || 'No WhatsApp'} • {city || 'City not specified'}
@@ -47,12 +45,12 @@ export function CustomerHeader({
         >
           <MessageCircle size={17} className="text-emerald-500" /> WhatsApp
         </a>
-        <button
+        <Link
           className="btn-primary"
-          onClick={() => navigate(`/orders?search=${encodeURIComponent(customerCode)}`)}
+          to={`/orders?search=${encodeURIComponent(customerCode)}`}
         >
           View Orders
-        </button>
+        </Link>
       </div>
     </div>
   );

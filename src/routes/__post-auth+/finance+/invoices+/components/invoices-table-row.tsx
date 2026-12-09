@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Eye, Printer, Trash2 } from 'lucide-react';
 import clsx from 'clsx';
 import { date, money } from '~/lib/format';
@@ -20,8 +20,6 @@ export function InvoicesTableRow({
   onToggle,
   onDelete,
 }: InvoicesTableRowProps) {
-  const navigate = useNavigate();
-
   const dueDate = invoice.dueDate || invoice.due_date;
   const outstanding = Number(invoice.outstandingAmount ?? invoice.outstanding_amount ?? 0);
   const overdue = dueDate && new Date(dueDate) < new Date() && outstanding > 0;
@@ -174,8 +172,8 @@ export function InvoicesTableRow({
 
       <td className="px-4 py-3.5 text-right">
         <div className="flex items-center justify-end gap-1">
-          <button
-            onClick={() => navigate(`/invoices/${invoice.id}`)}
+          <Link
+            to={`/invoices/${invoice.id}`}
             className={
               'rounded-xl p-2 text-brand-500 transition ' +
               'hover:bg-brand-100 hover:text-brand-900'
@@ -183,14 +181,14 @@ export function InvoicesTableRow({
             title="View Invoice"
           >
             <Eye size={16} />
-          </button>
-          <button
-            onClick={() => navigate(`/invoices/${invoice.id}?print=1`)}
+          </Link>
+          <Link
+            to={`/invoices/${invoice.id}?print=1`}
             className="rounded-xl p-2 text-cherry-600 transition hover:bg-cherry-50"
             title="Print Invoice"
           >
             <Printer size={16} />
-          </button>
+          </Link>
           {onDelete && (
             <button
               onClick={canDeleteThisInvoice ? onDelete : undefined}

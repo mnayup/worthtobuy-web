@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
   ArrowUpDown,
   ChevronLeft,
@@ -26,8 +26,6 @@ export function SummaryRecentOrdersTable({
   orderPageSize,
   onSort,
 }: SummaryRecentOrdersTableProps) {
-  const navigate = useNavigate();
-
   const totalPages = Math.ceil(orders.length / orderPageSize);
   const startRow = (orderPage - 1) * orderPageSize + 1;
   const endRow = Math.min(orderPage * orderPageSize, orders.length);
@@ -46,12 +44,12 @@ export function SummaryRecentOrdersTable({
             Quickly launch invoices directly from summary.
           </p>
         </div>
-        <button
-          onClick={() => navigate('/invoices')}
+        <Link
+          to="/invoices"
           className="btn-secondary !px-3 !py-1.5 text-xs"
         >
           <FileText size={15} /> All Invoices
-        </button>
+        </Link>
       </div>
       <div className="overflow-x-auto scrollbar-thin">
         <table className="min-w-full divide-y divide-brand-100">
@@ -117,22 +115,20 @@ export function SummaryRecentOrdersTable({
                         <StatusBadge value={order.status} />
                       </td>
                       <td className="px-4 py-3.5 text-right">
-                        <button
-                          onClick={() =>
-                            navigate(
-                              invoiceId
-                                ? `/invoices/${invoiceId}`
-                                : `/invoices?orderId=${order.id}`
-                            )
+                        <Link
+                          to={
+                            invoiceId
+                              ? `/invoices/${invoiceId}`
+                              : `/invoices?orderId=${order.id}`
                           }
                           className={
-                            'rounded-xl p-2 text-brand-500 hover:bg-brand-100 ' +
+                            'inline-flex rounded-xl p-2 text-brand-500 hover:bg-brand-100 ' +
                             'hover:text-brand-900 transition'
                           }
                           title={invoiceId ? 'View Invoice' : 'Create Invoice'}
                         >
                           <FileText size={16} />
-                        </button>
+                        </Link>
                       </td>
                     </tr>
                   );

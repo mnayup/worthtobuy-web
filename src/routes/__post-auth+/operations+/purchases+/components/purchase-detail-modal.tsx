@@ -198,15 +198,6 @@ export function PurchaseDetailModal({
                 <h2 className="font-black text-brand-900 tracking-tight">
                   {data.purchaseNumber || data.purchase_number}
                 </h2>
-                <span
-                  className={
-                    'inline-flex items-center gap-1 px-2 py-0.5 rounded-lg ' +
-                    'bg-indigo-100 text-indigo-800 text-[11px] font-black tracking-wide'
-                  }
-                >
-                  <Layers size={12} />
-                  Batch {batchNum}
-                </span>
                 <StatusBadge value={data.status || 'WAITING_PURCHASE'} />
               </div>
               <p className="text-xs text-brand-500 font-medium">

@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, FileText } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { StatusBadge } from '~/components/StatusBadge';
 import { date, money } from '~/lib/format';
 
@@ -101,7 +101,13 @@ export function CustomerInvoicesTable({
                   onClick={() => navigate(`/invoices/${invoice.id}`)}
                 >
                   <td className="table-cell font-black text-brand-900">
-                    {invoice.invoice_number || invoice.invoiceNumber}
+                    <Link
+                      to={`/invoices/${invoice.id}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="hover:text-cherry-600 hover:underline"
+                    >
+                      {invoice.invoice_number || invoice.invoiceNumber}
+                    </Link>
                   </td>
                   <td className="table-cell">
                     {date(invoice.invoice_date || invoice.invoiceDate)}
