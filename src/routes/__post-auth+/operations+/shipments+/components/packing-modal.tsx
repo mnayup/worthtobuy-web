@@ -594,6 +594,7 @@ export function PackingModal({
               <FileUploadInput
                 allowedType="image"
                 entityType="shipments"
+                enableCamera
                 value={proofBeforeUrl}
                 onChange={(url) => setProofBeforeUrl(url || '')}
                 placeholder="Upload foto kondisi barang pesanan sebelum dipacking..."
@@ -621,6 +622,7 @@ export function PackingModal({
               <FileUploadInput
                 allowedType="image"
                 entityType="shipments"
+                enableCamera
                 value={proofUrl}
                 onChange={(url) => setProofUrl(url || '')}
                 placeholder="Upload foto paket tersegel setelah dipacking / dengan label..."

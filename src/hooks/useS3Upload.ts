@@ -15,8 +15,13 @@ export type EntityType =
   | 'misc' 
   | string;
 
-export function validateFileType(file: File, allowedType: AllowedFileType = 'all'): { valid: boolean; error?: string } {
+export function validateFileType(
+  file: File,
+  allowedType: AllowedFileType = 'all',
+  options?: { allowPreCompressionImage?: boolean }
+): { valid: boolean; error?: string } {
   const isImage = file.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|svg|bmp|heic|heif)$/i.test(file.name);
+  const isSvg = file.type.includes('svg') || /\.svg$/i.test(file.name);
   
   const docMimeTypes = [
     'application/pdf',
@@ -52,16 +57,25 @@ export function validateFileType(file: File, allowedType: AllowedFileType = 'all
     }
   }
 
-  // File size validation: 1MB limit for image uploads, 15MB for documents
-  const maxBytes = allowedType === 'image' || isImage 
-    ? 1 * 1024 * 1024  // 1 MB limit for images
-    : 15 * 1024 * 1024; // 15 MB limit for documents
-    
+  // File size validation: up to 25MB raw for raster images when compression will run,
+  // 1MB final limit for images (and SVG), 15MB for documents
+  const isCompressibleRasterImage =
+    Boolean(options?.allowPreCompressionImage) && isImage && !isSvg;
+  const maxBytes = isCompressibleRasterImage
+    ? 25 * 1024 * 1024
+    : allowedType === 'image' || isImage
+      ? 1 * 1024 * 1024
+      : 15 * 1024 * 1024;
+
   if (file.size > maxBytes) {
-    const limitLabel = allowedType === 'image' || isImage ? '1 MB' : '15 MB';
+    const limitLabel = isCompressibleRasterImage
+      ? '25 MB'
+      : allowedType === 'image' || isImage
+        ? '1 MB'
+        : '15 MB';
     return {
       valid: false,
-      error: `File size exceeds ${limitLabel} limit. Please choose a smaller image (maximum 1 MB).`,
+      error: `File size exceeds ${limitLabel} limit. Please choose a smaller file (maximum ${limitLabel}).`,
     };
   }
 
@@ -94,8 +108,10 @@ export function useS3Upload() {
     setError(null);
 
     try {
-      // 1. Strict File Type & 1MB Image Size Validation
-      const validation = validateFileType(file, allowedType);
+      // 1. Validate file type (allow up to 25MB raw raster images before compression)
+      const validation = validateFileType(file, allowedType, {
+        allowPreCompressionImage: true,
+      });
       if (!validation.valid) {
         throw new Error(validation.error);
       }
@@ -123,17 +139,43 @@ export function useS3Upload() {
         }
       }
 
-      // 2. Compress image if applicable (skip SVG and documents)
+      // 2. Compress raster images before upload (skip SVG and documents)
       if (finalFile.type.startsWith('image/') && !finalFile.type.includes('svg')) {
         try {
-          const options = {
-            maxSizeMB: 0.8, // Always optimize within 800KB
-            maxWidthOrHeight: 1920,
+          const compressed = await imageCompression(finalFile, {
+            maxSizeMB: 0.7,
+            maxWidthOrHeight: 1600,
             useWebWorker: true,
-          };
-          finalFile = await imageCompression(finalFile, options);
+          });
+          finalFile =
+            compressed instanceof File
+              ? compressed
+              : new File([compressed], finalFile.name || `photo-${Date.now()}.jpg`, {
+                  type: (compressed as Blob).type || finalFile.type || 'image/jpeg',
+                });
+
+          if (finalFile.size > 1 * 1024 * 1024) {
+            const tighter = await imageCompression(finalFile, {
+              maxSizeMB: 0.45,
+              maxWidthOrHeight: 1280,
+              useWebWorker: true,
+            });
+            finalFile =
+              tighter instanceof File
+                ? tighter
+                : new File([tighter], finalFile.name || `photo-${Date.now()}.jpg`, {
+                    type: (tighter as Blob).type || 'image/jpeg',
+                  });
+          }
         } catch (compressionErr) {
           console.warn('Image compression skipped, using original file:', compressionErr);
+        }
+
+        const postValidation = validateFileType(finalFile, allowedType, {
+          allowPreCompressionImage: false,
+        });
+        if (!postValidation.valid) {
+          throw new Error(postValidation.error);
         }
       }
 

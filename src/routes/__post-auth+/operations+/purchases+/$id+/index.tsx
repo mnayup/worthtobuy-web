@@ -13,6 +13,8 @@ import {
   Package,
   ArrowRightLeft,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Download,
 } from 'lucide-react';
@@ -71,6 +73,8 @@ export default function PurchaseChecklistDetailRoute() {
   const [itemDropdownSearch, setItemDropdownSearch] = useState('');
   const itemDropdownRef = useRef<HTMLDivElement | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -487,6 +491,23 @@ export default function PurchaseChecklistDetailRoute() {
       return true;
     });
   }, [items, itemsState, rowStatusMap, activeStatusFilter, activeItemFilter, searchQuery, itemBreakdownList]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [activeStatusFilter, activeItemFilter, searchQuery, pageSize]);
+
+  const totalPages = useMemo(() => {
+    if (pageSize <= 0) return 1;
+    return Math.max(1, Math.ceil(filteredItems.length / pageSize));
+  }, [filteredItems.length, pageSize]);
+
+  const safePage = Math.min(currentPage, totalPages);
+
+  const paginatedItems = useMemo(() => {
+    if (pageSize <= 0) return filteredItems;
+    const start = (safePage - 1) * pageSize;
+    return filteredItems.slice(start, start + pageSize);
+  }, [filteredItems, safePage, pageSize]);
 
   // Compute remaining pool per (productName, variant, size) from Purchase Sorting & Summary List
   const getRemainingSortingPoolForItem = useCallback(
@@ -1707,7 +1728,7 @@ export default function PurchaseChecklistDetailRoute() {
                   </td>
                 </tr>
               ) : (
-                filteredItems.map((item) => {
+                paginatedItems.map((item) => {
                   const st = itemsState[item.id];
                   const dispStatus = rowStatusMap[item.id] || 'WAITING_FOR_PURCHASE';
                   const decision =
@@ -1965,6 +1986,100 @@ export default function PurchaseChecklistDetailRoute() {
             </tbody>
           </table>
         </div>
+
+        {/* Table Pagination Bar */}
+        {filteredItems.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-2.5 text-xs">
+            <div className="flex items-center gap-2 text-brand-500 font-medium">
+              <span>
+                Menampilkan{' '}
+                <strong className="text-brand-800">
+                  {pageSize <= 0 ? 1 : (safePage - 1) * pageSize + 1}
+                </strong>
+                –
+                <strong className="text-brand-800">
+                  {pageSize <= 0
+                    ? filteredItems.length
+                    : Math.min(safePage * pageSize, filteredItems.length)}
+                </strong>{' '}
+                dari <strong className="text-brand-800">{filteredItems.length}</strong> baris
+              </span>
+              <span className="text-slate-300">|</span>
+              <label className="inline-flex items-center gap-1.5">
+                <span>Per halaman:</span>
+                <select
+                  value={pageSize}
+                  onChange={(e) => setPageSize(Number(e.target.value))}
+                  className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-bold text-brand-800 focus:border-cherry-400 focus:outline-none cursor-pointer"
+                >
+                  <option value={10}>10</option>
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
+                  <option value={100}>100</option>
+                  <option value={0}>Semua</option>
+                </select>
+              </label>
+            </div>
+
+            {pageSize > 0 && totalPages > 1 && (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-slate-200 bg-white text-brand-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition"
+                  title="Halaman sebelumnya"
+                >
+                  <ChevronLeft size={14} />
+                </button>
+                {Array.from({ length: totalPages }, (_, i) => i + 1)
+                  .filter(
+                    (p) =>
+                      p === 1 ||
+                      p === totalPages ||
+                      Math.abs(p - safePage) <= 1
+                  )
+                  .reduce<Array<number | 'ellipsis'>>((acc, p, idx, arr) => {
+                    if (idx > 0 && p - arr[idx - 1] > 1) acc.push('ellipsis');
+                    acc.push(p);
+                    return acc;
+                  }, [])
+                  .map((entry, idx) =>
+                    entry === 'ellipsis' ? (
+                      <span
+                        key={`el-${idx}`}
+                        className="px-1.5 text-brand-400 font-bold"
+                      >
+                        …
+                      </span>
+                    ) : (
+                      <button
+                        key={entry}
+                        type="button"
+                        onClick={() => setCurrentPage(entry)}
+                        className={`inline-flex items-center justify-center h-8 min-w-[32px] px-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+                          entry === safePage
+                            ? 'bg-cherry-600 text-white shadow-xs'
+                            : 'border border-slate-200 bg-white text-brand-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        {entry}
+                      </button>
+                    )
+                  )}
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-slate-200 bg-white text-brand-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition"
+                  title="Halaman berikutnya"
+                >
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Sticky / Bottom Action Footer */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50/80 px-4 py-3.5">
