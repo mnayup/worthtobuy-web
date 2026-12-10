@@ -17,6 +17,7 @@ import {
   ChevronRight,
   ChevronUp,
   Download,
+  Loader2,
 } from 'lucide-react';
 import { api } from '~/lib/api';
 import { money } from '~/lib/format';
@@ -74,7 +75,17 @@ export default function PurchaseChecklistDetailRoute() {
   const itemDropdownRef = useRef<HTMLDivElement | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
+  const [pageSize, setPageSize] = useState(10);
+  const dirtyItemIdsRef = useRef<Set<number>>(new Set());
+  const metaDirtyRef = useRef(false);
+  const notesDirtyRef = useRef(false);
+  const sortingDirtyRef = useRef(false);
+  const tableSectionRef = useRef<HTMLDivElement | null>(null);
+
+  const handlePageChange = (nextPage: number) => {
+    setCurrentPage(nextPage);
+    tableSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -104,13 +115,32 @@ export default function PurchaseChecklistDetailRoute() {
   }, []);
 
   const fetchPurchaseDetail = useCallback(
-    async (passedSortingLines?: BulkSortingLine[]) => {
+    async (passedSortingLines?: BulkSortingLine[], overridePage?: number) => {
       if (!id) return;
       setLoading(true);
       setErrorMsg(null);
       try {
-        const res = await api.get(`/purchases/${id}`);
-        const data: Purchase = res.data;
+        const res = await api.get(`/purchases/${id}`, {
+          params: {
+            page: overridePage ?? currentPage,
+            limit: pageSize,
+            status: activeStatusFilter,
+            itemFilter: activeItemFilter,
+            search: searchQuery.trim() || undefined,
+          },
+        });
+        const data: Purchase & {
+          pagination?: {
+            total: number;
+            filteredTotal: number;
+            page: number;
+            limit: number;
+            totalPages: number;
+          };
+          filterCounts?: any;
+          overallMetrics?: any;
+          itemBreakdownList?: any[];
+        } = res.data;
         setPurchase(data);
 
         const initial = buildInitialItemsState(data.items || []);
@@ -124,7 +154,13 @@ export default function PurchaseChecklistDetailRoute() {
                 : [];
 
         setSortingLines(effectiveSorting);
-        setItemsState(initial);
+        setItemsState((prev) => {
+          const merged: Record<number, ItemChecklistState> = { ...initial };
+          for (const dirtyId of dirtyItemIdsRef.current) {
+            if (prev[dirtyId]) merged[dirtyId] = prev[dirtyId];
+          }
+          return merged;
+        });
 
         setPaymentMethod(data.payment_method || data.paymentMethod || '');
         setReceiptUrl(data.receipt_url || data.receiptUrl || '');
@@ -139,7 +175,7 @@ export default function PurchaseChecklistDetailRoute() {
         setLoading(false);
       }
     },
-    [id]
+    [id, currentPage, pageSize, activeStatusFilter, activeItemFilter, searchQuery]
   );
 
   useEffect(() => {
@@ -155,6 +191,7 @@ export default function PurchaseChecklistDetailRoute() {
 
   const handleItemStateChange = useCallback(
     (itemId: number, patch: Partial<ItemChecklistState>) => {
+      dirtyItemIdsRef.current.add(itemId);
       setItemsState((prev) => {
         const current = prev[itemId];
         if (!current) return prev;
@@ -178,6 +215,27 @@ export default function PurchaseChecklistDetailRoute() {
 
   // Per-item breakdown (Ordered vs Real Got vs Sorted vs Spare Stock)
   const itemBreakdownList = useMemo(() => {
+    const serverBreakdown = (purchase as any)?.itemBreakdownList;
+    if ((purchase as any)?.pagination && Array.isArray(serverBreakdown)) {
+      return serverBreakdown.map((b: any) => ({
+        key: b.key,
+        productId: null,
+        productName: b.name || 'Item',
+        brandName: b.brandName || 'Item',
+        orderedPcs: Number(b.pcs || 0),
+        eligiblePcs: Number(b.pcs || 0),
+        manualPlannedPcs: 0,
+        manualVerifiedBoughtPcs: 0,
+        realGotPcs: Number(b.boughtPcs || 0) + Number(b.cancelledPcs || 0),
+        sortedPcs: Number(b.boughtPcs || 0),
+        rejectedPcs: Number(b.rejectedPcs || 0),
+        cancelledPcs: Number(b.cancelledPcs || 0),
+        unassignedCustomerPcs: 0,
+        spareStockPcs: Number(b.cancelledPcs || 0),
+        rowCount: Number(b.rows || 0),
+      }));
+    }
+
     const map = new Map<
       string,
       {
@@ -275,10 +333,32 @@ export default function PurchaseChecklistDetailRoute() {
     }
 
     return Array.from(map.values());
-  }, [items, itemsState, rowStatusMap]);
+  }, [purchase, items, itemsState, rowStatusMap]);
 
   // Overall Financial & Quantity Metrics
   const overallMetrics = useMemo(() => {
+    const serverOverall = (purchase as any)?.overallMetrics;
+    if ((purchase as any)?.pagination && serverOverall) {
+      const totalSortedPcs = Number(serverOverall.totalSortedPcs || 0);
+      const totalRejectedPcs = Number(serverOverall.totalRejectedPcs || 0);
+      const totalCancelledPcs = Number(serverOverall.totalCancelledPcs || 0);
+      const totalSpareStockPcs = Number(serverOverall.totalSpareStockPcs || 0);
+      const totalEstimatedCost = Number(serverOverall.totalEstimatedPrice || 0);
+      const totalActualCost = Number(serverOverall.totalActualPrice || 0);
+      return {
+        totalOrderedPcs: Number(serverOverall.totalQuantity || 0),
+        totalEligiblePcs: Number(serverOverall.eligibleQuantity || 0),
+        totalRealGotPcs: totalSortedPcs + totalCancelledPcs,
+        totalSortedPcs,
+        totalRejectedPcs,
+        totalCancelledPcs,
+        totalSpareStockPcs,
+        totalEstimatedCost,
+        totalActualCost,
+        priceDiff: totalActualCost - totalEstimatedCost,
+      };
+    }
+
     let totalOrderedPcs = 0;
     let totalEligiblePcs = 0;
     let totalSortedPcs = 0;
@@ -333,10 +413,35 @@ export default function PurchaseChecklistDetailRoute() {
       totalActualCost,
       priceDiff: totalActualCost - totalEstimatedCost,
     };
-  }, [items, itemsState, rowStatusMap, itemBreakdownList]);
+  }, [purchase, items, itemsState, rowStatusMap, itemBreakdownList]);
 
   // Top Summary & Filter Card Counts
   const filterCounts = useMemo(() => {
+    const sf = (purchase as any)?.filterCounts;
+    if ((purchase as any)?.pagination && sf) {
+      return {
+        ALL: {
+          rows: sf.ALL?.rows ?? 0,
+          pcs:
+            overallMetrics.totalRealGotPcs > 0
+              ? overallMetrics.totalRealGotPcs
+              : (sf.ALL?.pcs ?? 0),
+          orderPcs: sf.ALL?.pcs ?? 0,
+        },
+        AWAITING_DP: {
+          orders: sf.AWAITING_DP?.orders ?? sf.AWAITING_DP?.rows ?? 0,
+          rows: sf.AWAITING_DP?.rows ?? 0,
+          pcs: sf.AWAITING_DP?.pcs ?? 0,
+        },
+        SORTED: { rows: sf.SORTED?.rows ?? 0, pcs: sf.SORTED?.pcs ?? 0 },
+        BOUGHT: { rows: sf.BOUGHT?.rows ?? 0, pcs: sf.BOUGHT?.pcs ?? 0 },
+        TIDAK_DAPAT: { rows: sf.TIDAK_DAPAT?.rows ?? 0, pcs: sf.TIDAK_DAPAT?.pcs ?? 0 },
+        CANCELLED: { rows: sf.CANCELLED?.rows ?? 0, pcs: sf.CANCELLED?.pcs ?? 0 },
+        TITIP_SIMPAN: { rows: sf.TITIP_SIMPAN?.rows ?? 0, pcs: sf.TITIP_SIMPAN?.pcs ?? 0 },
+        SPARE_STOCK: { rows: sf.SPARE_STOCK?.rows ?? 0, pcs: sf.SPARE_STOCK?.pcs ?? 0 },
+      };
+    }
+
     const stats = {
       ALL: { rows: 0, pcs: 0, orderPcs: 0 },
       AWAITING_DP: { orders: 0, rows: 0, pcs: 0 },
@@ -423,7 +528,7 @@ export default function PurchaseChecklistDetailRoute() {
         : stats.ALL.orderPcs;
 
     return stats;
-  }, [items, itemsState, rowStatusMap, overallMetrics, itemBreakdownList]);
+  }, [purchase, items, itemsState, rowStatusMap, overallMetrics, itemBreakdownList]);
 
   // Filtered rows for the Allocation Table
   const filteredItems = useMemo(() => {
@@ -496,18 +601,23 @@ export default function PurchaseChecklistDetailRoute() {
     setCurrentPage(1);
   }, [activeStatusFilter, activeItemFilter, searchQuery, pageSize]);
 
-  const totalPages = useMemo(() => {
-    if (pageSize <= 0) return 1;
-    return Math.max(1, Math.ceil(filteredItems.length / pageSize));
-  }, [filteredItems.length, pageSize]);
+  const serverPagination = (purchase as any)?.pagination as
+    | { total: number; filteredTotal: number; page: number; limit: number; totalPages: number }
+    | undefined;
 
-  const safePage = Math.min(currentPage, totalPages);
+  const totalPages = serverPagination?.totalPages ?? (
+    pageSize <= 0 ? 1 : Math.max(1, Math.ceil(filteredItems.length / pageSize))
+  );
 
-  const paginatedItems = useMemo(() => {
-    if (pageSize <= 0) return filteredItems;
-    const start = (safePage - 1) * pageSize;
-    return filteredItems.slice(start, start + pageSize);
-  }, [filteredItems, safePage, pageSize]);
+  const safePage = serverPagination?.page ?? Math.min(currentPage, totalPages);
+
+  const paginatedItems = serverPagination ? items : (
+    pageSize <= 0
+      ? filteredItems
+      : filteredItems.slice((safePage - 1) * pageSize, safePage * pageSize)
+  );
+  const totalFilteredCount = serverPagination?.filteredTotal ?? filteredItems.length;
+  const totalEventRowsCount = serverPagination?.total ?? items.length;
 
   // Compute remaining pool per (productName, variant, size) from Purchase Sorting & Summary List
   const getRemainingSortingPoolForItem = useCallback(
@@ -681,10 +791,11 @@ export default function PurchaseChecklistDetailRoute() {
   const handleMarkAllEligibleBought = () => {
     setItemsState((prev) => {
       const next = { ...prev };
-      for (const it of filteredItems) {
+      for (const it of items) {
         if (!it.is_eligible_to_buy) continue;
         const curr = next[it.id];
         if (!curr) continue;
+        dirtyItemIdsRef.current.add(it.id);
         next[it.id] = {
           ...curr,
           decision: 'BOUGHT',
@@ -699,9 +810,10 @@ export default function PurchaseChecklistDetailRoute() {
   const handleResetAllToIdle = () => {
     setItemsState((prev) => {
       const next = { ...prev };
-      for (const it of filteredItems) {
+      for (const it of items) {
         const curr = next[it.id];
         if (!curr) continue;
+        dirtyItemIdsRef.current.add(it.id);
         next[it.id] = {
           ...curr,
           decision: 'IDLE',
@@ -719,36 +831,18 @@ export default function PurchaseChecklistDetailRoute() {
     setErrorMsg(null);
     setSaveSuccessMsg(null);
     try {
-      const computedSortingLines = buildInitialSortingLines(items, itemsState);
-      const payload = {
-        paymentMethod: paymentMethod || undefined,
-        receiptUrl: receiptUrl || undefined,
-        notes: notes || undefined,
-        shopperId: shopperId ? Number(shopperId) : undefined,
-        sortingLines: computedSortingLines.length > 0 ? computedSortingLines : undefined,
-        items: items.map((it) => {
-          const st = itemsState[it.id];
-          const decision =
-            st?.decision ||
-            it.decision ||
-            (it.status === 'PURCHASED'
-              ? 'BOUGHT'
-              : it.status === 'UNAVAILABLE'
-                ? it.purchase_notes === 'CANCEL_TO_STOCK'
-                  ? 'CANCELLED'
-                  : 'REJECTED'
-                : 'IDLE');
+      const dirtyItems = Array.from(dirtyItemIdsRef.current)
+        .map((itemId) => {
+          const st = itemsState[itemId];
+          const it = items.find((x) => x.id === itemId);
+          if (!st) return null;
+          const decision = st.decision || 'IDLE';
           const isBought = decision === 'BOUGHT';
           const isRejected = decision === 'REJECTED' || decision === 'CANCELLED';
-          const allocQty = isRejected
-            ? 0
-            : st
-              ? st.allocated_qty
-              : it.quantity;
-
+          const allocQty = isRejected ? 0 : st.allocated_qty;
           return {
-            id: it.id,
-            order_item_id: it.order_item_id,
+            id: st.id,
+            order_item_id: st.order_item_id ?? it?.order_item_id,
             decision,
             status: isBought
               ? 'PURCHASED'
@@ -760,26 +854,42 @@ export default function PurchaseChecklistDetailRoute() {
             is_bought: isBought,
             is_rejected: isRejected,
             allocated_qty: allocQty,
-            actual_price: st
-              ? st.actual_unit_price
-              : Number(it.actual_price || 0) / (it.quantity || 1),
-            kept_until: st ? st.kept_until : it.kept_until || null,
-            variation: st ? st.variation : it.variation || null,
-            size: st ? st.size : it.size || null,
+            actual_price: st.actual_unit_price,
+            kept_until: st.kept_until,
+            variation: st.variation,
+            size: st.size,
           };
-        }),
-      };
+        })
+        .filter(Boolean);
 
-      const res = await api.put(`/purchases/${purchase.id}`, payload);
-      const updated: Purchase = res.data;
-      setPurchase(updated);
-      const rebuilt = buildInitialItemsState(updated.items || []);
-      setItemsState(rebuilt);
-      setSaveSuccessMsg(
-        overallMetrics.totalSpareStockPcs > 0
-          ? `Perubahan berhasil disimpan! ${overallMetrics.totalSpareStockPcs} pcs sisa pembelian telah disinkronkan menjadi stok produk.`
-          : 'Perubahan alokasi pembelian berhasil disimpan!'
-      );
+      const passedSortingState = (location.state as any)?.sortingLines;
+      if (Array.isArray(passedSortingState) && passedSortingState.length > 0) {
+        sortingDirtyRef.current = true;
+      }
+
+      const payload: any = {
+        _paginated: true,
+        items: dirtyItems,
+      };
+      if (metaDirtyRef.current) {
+        payload.paymentMethod = paymentMethod || undefined;
+        payload.receiptUrl = receiptUrl || undefined;
+        payload.shopperId = shopperId ? Number(shopperId) : undefined;
+      }
+      if (notesDirtyRef.current) {
+        payload.notes = notes || undefined;
+      }
+      if (sortingDirtyRef.current && sortingLines.length > 0) {
+        payload.sortingLines = sortingLines;
+      }
+
+      await api.put(`/purchases/${purchase.id}`, payload);
+      dirtyItemIdsRef.current.clear();
+      metaDirtyRef.current = false;
+      notesDirtyRef.current = false;
+      sortingDirtyRef.current = false;
+      await fetchPurchaseDetail();
+      setSaveSuccessMsg('Perubahan alokasi pembelian berhasil disimpan!');
       setTimeout(() => setSaveSuccessMsg(null), 5000);
     } catch (err: any) {
       setErrorMsg(
@@ -790,8 +900,20 @@ export default function PurchaseChecklistDetailRoute() {
     }
   };
 
-  const handleExportChecklistExcel = () => {
-    if (!purchase || items.length === 0) return;
+  const handleExportChecklistExcel = async () => {
+    if (!purchase) return;
+    let exportSourceItems = items;
+    if (serverPagination && items.length < serverPagination.total) {
+      try {
+        const res = await api.get(`/purchases/${purchase.id}`);
+        if (Array.isArray(res.data?.items)) {
+          exportSourceItems = res.data.items;
+        }
+      } catch {
+        // Fallback to currently loaded items
+      }
+    }
+    if (exportSourceItems.length === 0) return;
 
     const getDecision = (it: PurchaseItem) => {
       const st = itemsState[it.id];
@@ -815,7 +937,7 @@ export default function PurchaseChecklistDetailRoute() {
       return 4; // IDLE / Not yet allocated
     };
 
-    const sortedItems = [...items].sort((a, b) => {
+    const sortedItems = [...exportSourceItems].sort((a, b) => {
       const rankA = getGroupRank(getDecision(a));
       const rankB = getGroupRank(getDecision(b));
       if (rankA !== rankB) return rankA - rankB;
@@ -1156,7 +1278,10 @@ export default function PurchaseChecklistDetailRoute() {
                 <select
                   className="input w-full text-sm"
                   value={shopperId}
-                  onChange={(e) => setShopperId(e.target.value)}
+                  onChange={(e) => {
+                    metaDirtyRef.current = true;
+                    setShopperId(e.target.value);
+                  }}
                 >
                   <option value="">-- Pilih Shopper --</option>
                   {shopperOptions.map((opt) => (
@@ -1173,7 +1298,10 @@ export default function PurchaseChecklistDetailRoute() {
                   className="input w-full text-sm"
                   placeholder="e.g. BCA Transfer, Credit Card, Cash..."
                   value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value)}
+                  onChange={(e) => {
+                    metaDirtyRef.current = true;
+                    setPaymentMethod(e.target.value);
+                  }}
                 />
               </div>
             </div>
@@ -1185,7 +1313,10 @@ export default function PurchaseChecklistDetailRoute() {
                 className="input w-full text-sm"
                 placeholder="Catatan pembelian / lokasi toko..."
                 value={notes}
-                onChange={(e) => setNotes(e.target.value)}
+                onChange={(e) => {
+                  notesDirtyRef.current = true;
+                  setNotes(e.target.value);
+                }}
               />
             </div>
 
@@ -1193,7 +1324,10 @@ export default function PurchaseChecklistDetailRoute() {
               <label className="label text-xs font-bold">Receipt / Proof of Purchase</label>
               <FileUploadInput
                 value={receiptUrl}
-                onChange={(val: string) => setReceiptUrl(val)}
+                onChange={(val: string) => {
+                  metaDirtyRef.current = true;
+                  setReceiptUrl(val);
+                }}
                 allowedType="image"
                 entityType="misc"
                 placeholder="Upload foto bukti pembelian / struk..."
@@ -1670,8 +1804,14 @@ export default function PurchaseChecklistDetailRoute() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {loading && (
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-cherry-200 bg-cherry-50 px-2.5 py-1 text-[11px] font-bold text-cherry-700">
+                <Loader2 size={12} className="animate-spin" />
+                <span>Memuat data...</span>
+              </span>
+            )}
             <span className="text-xs font-semibold text-brand-500">
-              Menampilkan <strong>{filteredItems.length}</strong> dari {items.length} baris
+              Menampilkan <strong>{totalFilteredCount}</strong> dari {totalEventRowsCount} baris
             </span>
             <button
               type="button"
@@ -1704,7 +1844,15 @@ export default function PurchaseChecklistDetailRoute() {
         </div>
 
         {/* Responsive Allocation Table matching Attached Screenshot */}
-        <div className="overflow-x-auto">
+        <div ref={tableSectionRef} className="relative overflow-x-auto">
+          {loading && (
+            <div className="pointer-events-none absolute inset-x-0 top-14 z-10 flex justify-center">
+              <div className="inline-flex items-center gap-2 rounded-full border border-cherry-200 bg-white/95 px-4 py-1.5 text-xs font-bold text-cherry-700 shadow-md backdrop-blur-xs">
+                <Loader2 size={14} className="animate-spin text-cherry-600" />
+                <span>Memuat halaman {currentPage}...</span>
+              </div>
+            </div>
+          )}
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50/90 text-[11px] font-black uppercase tracking-wider text-brand-700">
@@ -1721,7 +1869,25 @@ export default function PurchaseChecklistDetailRoute() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
-              {filteredItems.length === 0 ? (
+              {loading ? (
+                Array.from({ length: pageSize > 0 ? Math.min(pageSize, 10) : 10 }).map((_, idx) => (
+                  <tr key={`skeleton-${idx}`} className="animate-pulse bg-white">
+                    <td className="py-3.5 px-3">
+                      <div className="h-3.5 w-32 rounded bg-slate-200/80 mb-1.5" />
+                      <div className="h-2.5 w-24 rounded bg-slate-100" />
+                    </td>
+                    <td className="py-3.5 px-3"><div className="h-3.5 w-16 rounded bg-slate-200/80" /></td>
+                    <td className="py-3.5 px-3"><div className="h-3.5 w-36 rounded bg-slate-200/80" /></td>
+                    <td className="py-3.5 px-3"><div className="h-5 w-20 rounded-md bg-slate-100" /></td>
+                    <td className="py-3.5 px-3"><div className="h-5 w-12 rounded-md bg-slate-100" /></td>
+                    <td className="py-3.5 px-3 text-center"><div className="mx-auto h-4 w-8 rounded bg-slate-200/80" /></td>
+                    <td className="py-3.5 px-3"><div className="h-7 w-24 rounded-lg bg-slate-100" /></td>
+                    <td className="py-3.5 px-3"><div className="h-5 w-24 rounded-full bg-slate-100" /></td>
+                    <td className="py-3.5 px-3 text-center"><div className="mx-auto h-6 w-12 rounded-lg bg-slate-100" /></td>
+                    <td className="py-3.5 px-3 text-center"><div className="mx-auto h-7 w-24 rounded-lg bg-slate-100" /></td>
+                  </tr>
+                ))
+              ) : paginatedItems.length === 0 ? (
                 <tr>
                   <td colSpan={10} className="py-10 text-center text-brand-400 font-medium">
                     Tidak ada item yang sesuai dengan filter yang dipilih.
@@ -1988,7 +2154,7 @@ export default function PurchaseChecklistDetailRoute() {
         </div>
 
         {/* Table Pagination Bar */}
-        {filteredItems.length > 0 && (
+        {totalFilteredCount > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-2.5 text-xs">
             <div className="flex items-center gap-2 text-brand-500 font-medium">
               <span>
@@ -1999,18 +2165,19 @@ export default function PurchaseChecklistDetailRoute() {
                 –
                 <strong className="text-brand-800">
                   {pageSize <= 0
-                    ? filteredItems.length
-                    : Math.min(safePage * pageSize, filteredItems.length)}
+                    ? totalFilteredCount
+                    : Math.min(safePage * pageSize, totalFilteredCount)}
                 </strong>{' '}
-                dari <strong className="text-brand-800">{filteredItems.length}</strong> baris
+                dari <strong className="text-brand-800">{totalFilteredCount}</strong> baris
               </span>
               <span className="text-slate-300">|</span>
               <label className="inline-flex items-center gap-1.5">
                 <span>Per halaman:</span>
                 <select
                   value={pageSize}
+                  disabled={loading}
                   onChange={(e) => setPageSize(Number(e.target.value))}
-                  className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-bold text-brand-800 focus:border-cherry-400 focus:outline-none cursor-pointer"
+                  className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-bold text-brand-800 focus:border-cherry-400 focus:outline-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <option value={10}>10</option>
                   <option value={25}>25</option>
@@ -2023,10 +2190,13 @@ export default function PurchaseChecklistDetailRoute() {
 
             {pageSize > 0 && totalPages > 1 && (
               <div className="flex items-center gap-1">
+                {loading && (
+                  <Loader2 size={14} className="animate-spin text-cherry-600 mr-1.5" />
+                )}
                 <button
                   type="button"
-                  disabled={safePage <= 1}
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={loading || safePage <= 1}
+                  onClick={() => handlePageChange(Math.max(1, safePage - 1))}
                   className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-slate-200 bg-white text-brand-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition"
                   title="Halaman sebelumnya"
                 >
@@ -2056,8 +2226,9 @@ export default function PurchaseChecklistDetailRoute() {
                       <button
                         key={entry}
                         type="button"
-                        onClick={() => setCurrentPage(entry)}
-                        className={`inline-flex items-center justify-center h-8 min-w-[32px] px-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+                        disabled={loading}
+                        onClick={() => handlePageChange(entry)}
+                        className={`inline-flex items-center justify-center h-8 min-w-[32px] px-2 rounded-lg text-xs font-bold transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                           entry === safePage
                             ? 'bg-cherry-600 text-white shadow-xs'
                             : 'border border-slate-200 bg-white text-brand-700 hover:bg-slate-50'
@@ -2069,8 +2240,8 @@ export default function PurchaseChecklistDetailRoute() {
                   )}
                 <button
                   type="button"
-                  disabled={safePage >= totalPages}
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={loading || safePage >= totalPages}
+                  onClick={() => handlePageChange(Math.min(totalPages, safePage + 1))}
                   className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-slate-200 bg-white text-brand-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition"
                   title="Halaman berikutnya"
                 >
@@ -2147,8 +2318,6 @@ export default function PurchaseChecklistDetailRoute() {
       <PurchaseSummaryModal
         open={openSortingModal}
         purchase={purchase}
-        items={items}
-        itemsState={itemsState}
         onClose={() => setOpenSortingModal(false)}
       />
 

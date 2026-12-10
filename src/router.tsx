@@ -28,6 +28,7 @@ import ProductsRoute from '~/routes/__post-auth+/master-data+/products+';
 import ShippingCountersRoute from '~/routes/__post-auth+/master-data+/shipping-counters+';
 import WhatsappGroupsRoute from '~/routes/__post-auth+/master-data+/whatsapp-groups+';
 import OrdersRoute from '~/routes/__post-auth+/operations+/orders+';
+import OrderDetailRoute from '~/routes/__post-auth+/operations+/orders+/$id+';
 import ItemTrackingRoute from '~/routes/__post-auth+/operations+/item-tracking+';
 import ShoppingListRoute from '~/routes/__post-auth+/operations+/shopping-list+';
 import PurchasesRoute from '~/routes/__post-auth+/operations+/purchases+';
@@ -188,6 +189,14 @@ export const router = createBrowserRouter([
         element: (
           <RoleGuard roles={['OWNER', 'ADMIN', 'FINANCE']}>
             <OrdersRoute />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: 'orders/:id',
+        element: (
+          <RoleGuard roles={['OWNER', 'ADMIN', 'FINANCE']}>
+            <OrderDetailRoute />
           </RoleGuard>
         ),
       },

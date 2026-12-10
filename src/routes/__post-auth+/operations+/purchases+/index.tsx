@@ -17,17 +17,6 @@ import {
   loadUsers,
 } from './helpers/purchase-options.helper';
 
-export async function loader() {
-  const [periodsRes, itemsRes] = await Promise.allSettled([
-    api.get('/periods?limit=100'),
-    api.get('/shopping-list'),
-  ]);
-  return {
-    periods: periodsRes.status === 'fulfilled' ? responseRows(periodsRes.value) : [],
-    items: itemsRes.status === 'fulfilled' ? responseRows(itemsRes.value) : [],
-  };
-}
-
 export default function PurchasesRoute() {
   const [selectedPurchaseForSummary, setSelectedPurchaseForSummary] = useState<Purchase | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -50,8 +39,8 @@ export default function PurchasesRoute() {
     try {
       const [periodsRes, activeProductsRes, allProductsRes] = await Promise.allSettled([
         api.get('/periods?limit=250'),
-        api.get('/products?activePeriod=true&limit=250'),
-        api.get('/products?limit=250'),
+        api.get('/products?activePeriod=true&limit=250&lite=1'),
+        api.get('/products?limit=250&lite=1'),
       ]);
 
       if (periodsRes.status === 'fulfilled') {

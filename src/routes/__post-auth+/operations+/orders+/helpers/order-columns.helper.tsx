@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link, type NavigateFunction } from 'react-router-dom';
-import { MessageCircle, ReceiptText, RefreshCw } from 'lucide-react';
+import { Eye, MessageCircle, ReceiptText, RefreshCw } from 'lucide-react';
 import { money } from '~/lib/format';
 import { StatusBadge } from '~/components/StatusBadge';
 
@@ -193,6 +193,14 @@ export function renderOrderActions(
 
   return (
     <div className="flex gap-1.5">
+      <Link
+        to={`/orders/${row.id}`}
+        className="inline-flex items-center justify-center px-2.5 py-1.5 h-8 min-w-[34px] rounded-xl border border-brand-200 bg-white text-brand-600 shadow-2xs hover:bg-brand-50 hover:text-brand-900 hover:border-brand-300 transition cursor-pointer"
+        title="View Order Details"
+        aria-label="View Order Details"
+      >
+        <Eye size={15} />
+      </Link>
       {invoiceId ? (
         <Link
           to={`/invoices/${invoiceId}?from=orders`}

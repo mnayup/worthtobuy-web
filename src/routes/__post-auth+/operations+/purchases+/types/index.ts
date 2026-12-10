@@ -2,7 +2,7 @@ export interface PurchaseItem {
   id: number;
   purchase_id?: number;
   is_manual_purchase?: boolean;
-  order_item_id?: number;
+  order_item_id?: number | null;
   order_id?: number;
   order_number?: string;
   customer_id?: number;
@@ -50,7 +50,7 @@ export interface Purchase {
   periodId?: number;
   period_id?: number;
   orderItemId?: number;
-  order_item_id?: number;
+  order_item_id?: number | null;
   productId?: number;
   product_id?: number;
   brandName?: string;
@@ -105,7 +105,7 @@ export type ChecklistRowDisplayStatus =
 
 export interface ItemChecklistState {
   id: number;
-  order_item_id: number;
+  order_item_id: number | null;
   status: 'PURCHASED' | 'UNAVAILABLE' | 'WAITING_PURCHASE' | 'SORTING';
   decision?: 'IDLE' | 'BOUGHT' | 'REJECTED' | 'CANCELLED';
   allocated_qty: number;

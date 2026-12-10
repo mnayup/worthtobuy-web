@@ -38,7 +38,7 @@ export function PurchaseItemsChecklist({
         {items.map((item) => {
           const state = itemsState[item.id] || {
             id: item.id,
-            order_item_id: item.order_item_id || item.id,
+            order_item_id: item.order_item_id ?? null,
             status: item.status || 'WAITING_PURCHASE',
             allocated_qty: item.quantity,
             max_qty: item.quantity,

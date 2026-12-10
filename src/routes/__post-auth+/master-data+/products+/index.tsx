@@ -1,6 +1,5 @@
 import { CrudPage } from '~/components/CrudPage';
 import { StatusBadge } from '~/components/StatusBadge';
-import { api } from '~/lib/api';
 import { money, number } from '~/lib/format';
 import { useAuth } from '~/context/AuthContext';
 import {
@@ -8,11 +7,6 @@ import {
   prepareProductSubmit,
   prepareProductInitial,
 } from './helpers/product-form-fields.helper';
-
-export async function loader() {
-  const response = await api.get('/products?limit=100');
-  return response.data;
-}
 
 export default function ProductsRoute() {
   const { hasPermission } = useAuth();
@@ -27,6 +21,7 @@ export default function ProductsRoute() {
         'Available stock automatically adjusts for reserved orders.'
       }
       endpoint="/products"
+      extraQuery={{ lite: '1' }}
       fields={fields}
       canCreate={hasPermission('products', 'create')}
       canEdit={hasPermission('products', 'edit')}

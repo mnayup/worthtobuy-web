@@ -148,7 +148,7 @@ export function buildInitialItemsState(
           : 'IDLE');
     initial[item.id] = {
       id: item.id,
-      order_item_id: item.order_item_id || item.id,
+      order_item_id: item.order_item_id ?? null,
       status: (item.status as any) || 'WAITING_PURCHASE',
       decision,
       allocated_qty: item.status === 'UNAVAILABLE' ? 0 : item.quantity,
@@ -244,7 +244,7 @@ export function applySortingToCustomerItems(
   for (const item of sortedItems) {
     const current = nextState[item.id] || {
       id: item.id,
-      order_item_id: item.order_item_id || item.id,
+      order_item_id: item.order_item_id ?? null,
       status: (item.status as any) || 'WAITING_PURCHASE',
       allocated_qty: item.quantity,
       max_qty: item.quantity,
