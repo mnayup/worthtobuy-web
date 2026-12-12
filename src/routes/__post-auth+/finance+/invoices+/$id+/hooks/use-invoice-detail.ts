@@ -239,27 +239,36 @@ export function useInvoiceDetail(id?: string, fromOrders?: boolean) {
     });
   }, [invoice?.refunds, refundSortCol, refundSortDir]);
 
+  const summary = invoice?.calculated_summary || invoice?.calculatedSummary;
   const isDpScheme =
-    invoice?.billingModel === 'DP' || invoice?.billing_model === 'DP' ||
-    Number(invoice?.dpAmount ?? invoice?.dp_amount ?? 0) > 0;
-  const totalBill = Number(invoice?.totalBill ?? invoice?.total_bill ?? 0);
-  const paidAmount = Number(invoice?.paidAmount ?? invoice?.paid_amount ?? 0);
-  const outstandingAmount = Number(invoice?.outstandingAmount ?? invoice?.outstanding_amount ?? 0);
-  const rawDpAmount = Number(invoice?.dpAmount ?? invoice?.dp_amount ?? 0);
-  const dpPercentValue = Number(invoice?.dpPercent ?? invoice?.dp_percent ?? 50);
-  const dpAmount = isDpScheme
-    ? rawDpAmount > 0 && !invoice?.dp_percent && !invoice?.dpPercent
-      ? rawDpAmount
-      : Math.round((totalBill * dpPercentValue) / 100)
-    : 0;
+    summary?.is_dp_scheme ??
+    (invoice?.billingModel === 'DP' ||
+      invoice?.billing_model === 'DP' ||
+      Number(invoice?.dpAmount ?? invoice?.dp_amount ?? 0) > 0);
+  const totalBill = Number(
+    summary?.total_bill ?? invoice?.totalBill ?? invoice?.total_bill ?? 0
+  );
+  const paidAmount = Number(
+    summary?.paid_amount ?? invoice?.paidAmount ?? invoice?.paid_amount ?? 0
+  );
+  const outstandingAmount = Number(
+    summary?.outstanding_amount ??
+      invoice?.outstandingAmount ??
+      invoice?.outstanding_amount ??
+      0
+  );
+  const dpAmount = Number(
+    summary?.dp_amount ?? invoice?.dpAmount ?? invoice?.dp_amount ?? 0
+  );
 
   const currentStage: 'DP' | 'SETTLEMENT' | 'PAID' | 'FULL_UNPAID' = useMemo(() => {
+    if (summary?.current_stage) return summary.current_stage;
     if (!invoice) return 'FULL_UNPAID';
     if ((outstandingAmount <= 0 && paidAmount > 0) || invoice?.status === 'PAID') return 'PAID';
     if (isDpScheme) return paidAmount > 0 ? 'SETTLEMENT' : 'DP';
     if (paidAmount > 0) return 'SETTLEMENT';
     return 'FULL_UNPAID';
-  }, [invoice, isDpScheme, outstandingAmount, paidAmount]);
+  }, [summary?.current_stage, invoice, isDpScheme, outstandingAmount, paidAmount]);
 
   const activeDisplayMode: StageMode = useMemo(() => {
     if (previewStage !== 'AUTO') return previewStage;

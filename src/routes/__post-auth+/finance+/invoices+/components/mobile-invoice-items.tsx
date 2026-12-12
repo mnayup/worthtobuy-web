@@ -122,18 +122,23 @@ export function MobileInvoiceItems({
                         .join(' • ') || '-';
 
                     const unitPrice = Number(
-                      item.unit_price_foreign ??
+                      item.calculated_unit_price ??
+                        item.unit_price_foreign ??
                         item.unitPriceForeign ??
                         item.target_price_idr ??
                         item.targetPriceIdr ??
                         0
                     );
                     const qty = Number(item.quantity || 1);
-                    const subtotal = unitPrice * qty;
+                    const subtotal = Number(
+                      item.calculated_subtotal ?? unitPrice * qty
+                    );
 
-                    const isUnavailable =
-                      item.fulfillment_status === 'UNAVAILABLE' ||
-                      item.fulfillmentStatus === 'UNAVAILABLE';
+                    const isUnavailable = Boolean(
+                      item.is_unavailable ??
+                        (item.fulfillment_status === 'UNAVAILABLE' ||
+                          item.fulfillmentStatus === 'UNAVAILABLE')
+                    );
 
                     return (
                       <div

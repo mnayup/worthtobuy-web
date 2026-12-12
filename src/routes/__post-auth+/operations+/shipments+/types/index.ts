@@ -218,10 +218,13 @@ export function getShipmentOrders(shipment?: Shipment | null): Array<NonNullable
 
 export function getShipmentItems(shipment?: Shipment | null): ShipmentOrderItem[] {
   const orders = getShipmentOrders(shipment);
-  if (!orders.length && shipment?.order?.items) {
-    return shipment.order.items;
-  }
-  return orders.flatMap((o) => o.items || []);
+  const rawItems =
+    !orders.length && shipment?.order?.items
+      ? shipment.order.items
+      : orders.flatMap((o) => o.items || []);
+  return rawItems.filter(
+    (it) => (it.fulfillment_status || it.fulfillmentStatus) !== 'UNAVAILABLE'
+  );
 }
 
 export function getShipmentOrderNumbers(shipment?: Shipment | null): string[] {

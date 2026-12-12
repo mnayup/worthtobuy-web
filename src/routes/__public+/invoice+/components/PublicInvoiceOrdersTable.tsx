@@ -4,7 +4,6 @@ import { money } from '~/lib/format';
 import {
   parseProductPriceRules,
   findMatchingVariantPrice,
-  calculateUnitServiceFee,
 } from '~/lib/pricing-rules';
 import { StatusBadge } from '~/components/StatusBadge';
 
@@ -302,65 +301,45 @@ export function PublicInvoiceOrdersTable({
                     customerNotesList.push({ orderNum: orderNumber, note: cNote });
                   }
 
-                  const orderServiceFee = isOrderUnavailable
-                    ? 0
-                    : Number(order.service_fee ?? order.serviceFee ?? 0);
                   const orderDiscount = isOrderUnavailable
                     ? 0
-                    : Number(order.discount ?? 0);
-                  const feeMode =
-                    order.service_fee_mode || order.serviceFeeMode || 'AUTO';
-                  const isReseller = feeMode === 'AUTO_RESELLER';
-                  const feeRules = isReseller
-                    ? bankSettings?.feeRulesReseller || bankSettings?.feeRules
-                    : bankSettings?.feeRules;
+                    : Number(order.calculated_discount ?? order.discount ?? 0);
 
                   const groupedItems = groupPublicOrderItems(order.items || []).sort(
                     (a, b) => a.name.localeCompare(b.name)
                   );
 
-                  const rawAutoFees = groupedItems.map((r) => {
-                    const isRowUnavail =
-                      isOrderUnavailable || r.fulfillmentStatus === 'UNAVAILABLE';
-                    if (isRowUnavail) return 0;
-                    if (r.isBundle) {
-                      return r.items.reduce((s: number, it: any) => {
-                        const uPrice = Number(it._unitPrice || it.unit_price_foreign || 0);
-                        const q = Number(it.quantity || 1);
-                        return s + calculateUnitServiceFee(uPrice, feeRules) * q;
-                      }, 0);
-                    }
-                    const uPrice =
-                      r.totalQty > 0 ? Math.round(r.totalSubtotal / r.totalQty) : 0;
-                    return calculateUnitServiceFee(uPrice, feeRules) * r.totalQty;
-                  });
-
-                  const sumRawAutoFee = rawAutoFees.reduce((a, b) => a + b, 0);
-
                   groupedItems.forEach((r, idx) => {
                     const isRowUnavail =
                       isOrderUnavailable || r.fulfillmentStatus === 'UNAVAILABLE';
                     const qty = r.totalQty;
-                    const subtotal = isRowUnavail ? 0 : r.totalSubtotal;
+                    const subtotal = isRowUnavail
+                      ? 0
+                      : r.isBundle
+                        ? r.totalSubtotal
+                        : r.items.reduce(
+                            (s: number, it: any) =>
+                              s + Number(it.calculated_subtotal ?? it.calculatedSubtotal ?? 0),
+                            0
+                          ) || r.totalSubtotal;
                     const unitPrice =
-                      qty > 0 ? Math.round(r.totalSubtotal / qty) : 0;
+                      !r.isBundle && r.items.length === 1
+                        ? Number(
+                            r.items[0]?.calculated_unit_price ??
+                              r.items[0]?.calculatedUnitPrice ??
+                              (qty > 0 ? Math.round(r.totalSubtotal / qty) : 0)
+                          )
+                        : qty > 0
+                          ? Math.round(r.totalSubtotal / qty)
+                          : 0;
 
-                    let itemJastipFee = 0;
-                    if (!isRowUnavail && orderServiceFee > 0) {
-                      if (sumRawAutoFee > 0) {
-                        if (Math.abs(sumRawAutoFee - orderServiceFee) <= 10) {
-                          itemJastipFee = rawAutoFees[idx];
-                        } else {
-                          itemJastipFee = Math.round(
-                            (rawAutoFees[idx] / sumRawAutoFee) * orderServiceFee
-                          );
-                        }
-                      } else {
-                        itemJastipFee = Math.round(
-                          orderServiceFee / groupedItems.length
+                    const itemJastipFee = isRowUnavail
+                      ? 0
+                      : r.items.reduce(
+                          (s: number, it: any) =>
+                            s + Number(it.calculated_jastip_fee ?? it.calculatedJastipFee ?? 0),
+                          0
                         );
-                      }
-                    }
 
                     const itemDiscount =
                       !isRowUnavail && idx === 0 ? orderDiscount : 0;
@@ -383,7 +362,8 @@ export function PublicInvoiceOrdersTable({
 
                   if (!isOrderUnavailable) {
                     const ship = Number(
-                      order.customer_shipping ??
+                      order.calculated_shipping ??
+                        order.customer_shipping ??
                         order.customerShipping ??
                         order.local_shipping ??
                         order.localShipping ??
@@ -391,29 +371,39 @@ export function PublicInvoiceOrdersTable({
                     );
                     eventShippingTotal += ship;
 
-                    const rawAdditionalFees =
-                      order.additional_fees ?? order.additionalFees;
-                    const additionalFeesList: any[] = Array.isArray(rawAdditionalFees)
-                      ? rawAdditionalFees
-                      : Number(order.additional_fee ?? order.additionalFee ?? 0) > 0
-                        ? [
-                            {
-                              type: 'Additional Surcharge',
-                              amount: Number(
-                                order.additional_fee ?? order.additionalFee
-                              ),
-                            },
-                          ]
-                        : [];
+                    const beFees = order.calculated_additional_fees;
+                    if (Array.isArray(beFees)) {
+                      for (const af of beFees) {
+                        const amt = Number(af.amount || 0);
+                        if (amt > 0) {
+                          feeMap.set(af.name, (feeMap.get(af.name) || 0) + amt);
+                        }
+                      }
+                    } else {
+                      const rawAdditionalFees =
+                        order.additional_fees ?? order.additionalFees;
+                      const additionalFeesList: any[] = Array.isArray(rawAdditionalFees)
+                        ? rawAdditionalFees
+                        : Number(order.additional_fee ?? order.additionalFee ?? 0) > 0
+                          ? [
+                              {
+                                type: 'Additional Surcharge',
+                                amount: Number(
+                                  order.additional_fee ?? order.additionalFee
+                                ),
+                              },
+                            ]
+                          : [];
 
-                    for (const af of additionalFeesList) {
-                      const feeName =
-                        af.type === 'Other'
-                          ? af.customName || 'Other Additional Fee'
-                          : af.type;
-                      const amt = Number(af.amount || 0);
-                      if (amt > 0) {
-                        feeMap.set(feeName, (feeMap.get(feeName) || 0) + amt);
+                      for (const af of additionalFeesList) {
+                        const feeName =
+                          af.type === 'Other'
+                            ? af.customName || 'Other Additional Fee'
+                            : af.type;
+                        const amt = Number(af.amount || 0);
+                        if (amt > 0) {
+                          feeMap.set(feeName, (feeMap.get(feeName) || 0) + amt);
+                        }
                       }
                     }
                   }
@@ -701,47 +691,41 @@ export function PublicInvoiceOrdersTable({
                     'UNAVAILABLE'
                 ));
 
-            const orderServiceFee = isOrderUnavailable
-              ? 0
-              : Number(order.service_fee ?? order.serviceFee ?? 0);
-            const feeMode =
-              order.service_fee_mode || order.serviceFeeMode || 'AUTO';
-            const isReseller = feeMode === 'AUTO_RESELLER';
-            const feeRules = isReseller
-              ? bankSettings?.feeRulesReseller || bankSettings?.feeRules
-              : bankSettings?.feeRules;
-
             const groupedItems = groupPublicOrderItems(order.items || []).sort(
               (a, b) => a.name.localeCompare(b.name)
             );
 
-            const rawAutoFees = groupedItems.map((r) => {
-              const isRowUnavail =
-                isOrderUnavailable || r.fulfillmentStatus === 'UNAVAILABLE';
-              if (isRowUnavail) return 0;
-              const uPrice =
-                r.totalQty > 0 ? Math.round(r.totalSubtotal / r.totalQty) : 0;
-              return calculateUnitServiceFee(uPrice, feeRules) * r.totalQty;
-            });
-            const sumRawAutoFee = rawAutoFees.reduce((a, b) => a + b, 0);
-
-            groupedItems.forEach((r, idx) => {
+            groupedItems.forEach((r) => {
               const isRowUnavail =
                 isOrderUnavailable || r.fulfillmentStatus === 'UNAVAILABLE';
               const qty = r.totalQty;
-              const subtotal = isRowUnavail ? 0 : r.totalSubtotal;
-              const unitPrice = qty > 0 ? Math.round(r.totalSubtotal / qty) : 0;
+              const subtotal = isRowUnavail
+                ? 0
+                : r.isBundle
+                  ? r.totalSubtotal
+                  : r.items.reduce(
+                      (s: number, it: any) =>
+                        s + Number(it.calculated_subtotal ?? it.calculatedSubtotal ?? 0),
+                      0
+                    ) || r.totalSubtotal;
+              const unitPrice =
+                !r.isBundle && r.items.length === 1
+                  ? Number(
+                      r.items[0]?.calculated_unit_price ??
+                        r.items[0]?.calculatedUnitPrice ??
+                        (qty > 0 ? Math.round(r.totalSubtotal / qty) : 0)
+                    )
+                  : qty > 0
+                    ? Math.round(r.totalSubtotal / qty)
+                    : 0;
 
-              let itemJastipFee = 0;
-              if (!isRowUnavail && orderServiceFee > 0) {
-                if (sumRawAutoFee > 0) {
-                  itemJastipFee = Math.round(
-                    (rawAutoFees[idx] / sumRawAutoFee) * orderServiceFee
+              const itemJastipFee = isRowUnavail
+                ? 0
+                : r.items.reduce(
+                    (s: number, it: any) =>
+                      s + Number(it.calculated_jastip_fee ?? it.calculatedJastipFee ?? 0),
+                    0
                   );
-                } else {
-                  itemJastipFee = Math.round(orderServiceFee / groupedItems.length);
-                }
-              }
 
               const lineTotal = isRowUnavail ? 0 : subtotal + itemJastipFee;
               eventItemsSubtotal += subtotal;
@@ -759,7 +743,8 @@ export function PublicInvoiceOrdersTable({
 
             if (!isOrderUnavailable) {
               const ship = Number(
-                order.customer_shipping ??
+                order.calculated_shipping ??
+                  order.customer_shipping ??
                   order.customerShipping ??
                   order.local_shipping ??
                   order.localShipping ??
@@ -767,29 +752,39 @@ export function PublicInvoiceOrdersTable({
               );
               eventShippingTotal += ship;
 
-              const rawAdditionalFees =
-                order.additional_fees ?? order.additionalFees;
-              const additionalFeesList: any[] = Array.isArray(rawAdditionalFees)
-                ? rawAdditionalFees
-                : Number(order.additional_fee ?? order.additionalFee ?? 0) > 0
-                  ? [
-                      {
-                        type: 'Additional Surcharge',
-                        amount: Number(
-                          order.additional_fee ?? order.additionalFee
-                        ),
-                      },
-                    ]
-                  : [];
+              const beFees = order.calculated_additional_fees;
+              if (Array.isArray(beFees)) {
+                for (const af of beFees) {
+                  const amt = Number(af.amount || 0);
+                  if (amt > 0) {
+                    feeMap.set(af.name, (feeMap.get(af.name) || 0) + amt);
+                  }
+                }
+              } else {
+                const rawAdditionalFees =
+                  order.additional_fees ?? order.additionalFees;
+                const additionalFeesList: any[] = Array.isArray(rawAdditionalFees)
+                  ? rawAdditionalFees
+                  : Number(order.additional_fee ?? order.additionalFee ?? 0) > 0
+                    ? [
+                        {
+                          type: 'Additional Surcharge',
+                          amount: Number(
+                            order.additional_fee ?? order.additionalFee
+                          ),
+                        },
+                      ]
+                    : [];
 
-              for (const af of additionalFeesList) {
-                const feeName =
-                  af.type === 'Other'
-                    ? af.customName || 'Other Additional Fee'
-                    : af.type;
-                const amt = Number(af.amount || 0);
-                if (amt > 0) {
-                  feeMap.set(feeName, (feeMap.get(feeName) || 0) + amt);
+                for (const af of additionalFeesList) {
+                  const feeName =
+                    af.type === 'Other'
+                      ? af.customName || 'Other Additional Fee'
+                      : af.type;
+                  const amt = Number(af.amount || 0);
+                  if (amt > 0) {
+                    feeMap.set(feeName, (feeMap.get(feeName) || 0) + amt);
+                  }
                 }
               }
             }

@@ -48,32 +48,39 @@ export function usePublicInvoice() {
   const shippingCounters: Array<{ id: number; name: string; code?: string | null }> =
     data?.shippingCounters || [];
 
-  const totalBill = Number(invoice?.total_bill ?? invoice?.totalBill ?? 0);
-  const paidAmount = Number(invoice?.paid_amount ?? invoice?.paidAmount ?? 0);
-  const outstandingAmount = Number(
-    invoice?.outstanding_amount ?? invoice?.outstandingAmount ?? 0
+  const summary = invoice?.calculated_summary || invoice?.calculatedSummary;
+  const totalBill = Number(
+    summary?.total_bill ?? invoice?.total_bill ?? invoice?.totalBill ?? 0
   );
-  const rawDpAmount = Number(invoice?.dp_amount ?? invoice?.dpAmount ?? 0);
-  const dpPercentValue = Number(invoice?.dp_percent ?? invoice?.dpPercent ?? 50);
-
+  const paidAmount = Number(
+    summary?.paid_amount ?? invoice?.paid_amount ?? invoice?.paidAmount ?? 0
+  );
+  const outstandingAmount = Number(
+    summary?.outstanding_amount ??
+      invoice?.outstanding_amount ??
+      invoice?.outstandingAmount ??
+      0
+  );
+  const dpPercentValue = Number(
+    summary?.dp_percent ?? invoice?.dp_percent ?? invoice?.dpPercent ?? 50
+  );
   const isDpScheme =
-    invoice?.billing_model === 'DP' ||
-    invoice?.billingModel === 'DP' ||
-    rawDpAmount > 0;
-
-  const dpAmount = isDpScheme
-    ? rawDpAmount > 0 && !invoice?.dp_percent && !invoice?.dpPercent
-      ? rawDpAmount
-      : Math.round((totalBill * dpPercentValue) / 100)
-    : 0;
+    summary?.is_dp_scheme ??
+    (invoice?.billing_model === 'DP' ||
+      invoice?.billingModel === 'DP' ||
+      Number(invoice?.dp_amount ?? invoice?.dpAmount ?? 0) > 0);
+  const dpAmount = Number(
+    summary?.dp_amount ?? invoice?.dp_amount ?? invoice?.dpAmount ?? 0
+  );
 
   const currentStage: 'DP' | 'SETTLEMENT' | 'PAID' | 'FULL_UNPAID' = useMemo(() => {
+    if (summary?.current_stage) return summary.current_stage;
     if (!invoice) return 'FULL_UNPAID';
     if ((outstandingAmount <= 0 && paidAmount > 0) || invoice?.status === 'PAID') return 'PAID';
     if (isDpScheme) return paidAmount > 0 ? 'SETTLEMENT' : 'DP';
     if (paidAmount > 0) return 'SETTLEMENT';
     return 'FULL_UNPAID';
-  }, [invoice, isDpScheme, outstandingAmount, paidAmount]);
+  }, [summary?.current_stage, invoice, isDpScheme, outstandingAmount, paidAmount]);
 
   const payments = useMemo(() => {
     return (invoice?.payments || []).sort(

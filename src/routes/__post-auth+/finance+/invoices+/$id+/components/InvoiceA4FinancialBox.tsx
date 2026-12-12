@@ -22,87 +22,27 @@ export function InvoiceA4FinancialBox({
   outstandingAmount,
   dpAmount,
 }: InvoiceA4FinancialBoxProps) {
-  const isOrderUnavailable = (ord: any) =>
-    ord?.status === 'UNAVAILABLE' ||
-    (Array.isArray(ord?.items) &&
-      ord.items.length > 0 &&
-      ord.items.every(
-        (it: any) => (it.fulfillment_status || it.fulfillmentStatus) === 'UNAVAILABLE'
-      ));
-
-  const totalServiceFee = (invoice.orders || []).reduce(
-    (acc: number, link: any) => {
-      if (isOrderUnavailable(link.order)) return acc;
-      return acc + Number(link.order?.service_fee ?? link.order?.serviceFee ?? 0);
-    },
-    0
+  const summary = invoice?.calculated_summary || invoice?.calculatedSummary || {};
+  const totalServiceFee = Number(summary.service_fee ?? 0);
+  const totalShipping = Number(summary.shipping ?? 0);
+  const allAdditionalFees: Array<{ name: string; amount: number }> = Array.isArray(
+    summary.additional_fees
+  )
+    ? summary.additional_fees
+    : [];
+  const totalDiscount = Number(summary.discount ?? 0);
+  const totalProductSubtotal = Number(summary.product_subtotal ?? totalBill);
+  const depositUsed = Number(
+    summary.deposit_used ?? invoice?.depositAmount ?? invoice?.deposit_amount ?? 0
   );
-  const totalShipping = (invoice.orders || []).reduce(
-    (acc: number, link: any) => {
-      if (isOrderUnavailable(link.order)) return acc;
-      return (
-        acc +
-        Number(
-          link.order?.customer_shipping ??
-            link.order?.customerShipping ??
-            link.order?.local_shipping ??
-            link.order?.localShipping ??
-            0
-        )
-      );
-    },
-    0
+  const paidDeductibleRefunds = Number(summary.paid_deductible_refunds ?? 0);
+  const grossPaid = Number(summary.gross_paid ?? paidAmount + paidDeductibleRefunds);
+  const isDpScheme = Boolean(
+    summary.is_dp_scheme ??
+      (invoice?.billingModel === 'DP' ||
+        invoice?.billing_model === 'DP' ||
+        Number(invoice?.dpAmount ?? invoice?.dp_amount ?? 0) > 0)
   );
-  // Aggregate all additional fees across orders
-  const allAdditionalFees: Array<{ name: string; amount: number }> = [];
-  (invoice.orders || []).forEach((link: any) => {
-    if (isOrderUnavailable(link.order)) return;
-    const raw = link.order?.additional_fees ?? link.order?.additionalFees;
-    if (Array.isArray(raw)) {
-      raw.forEach((f: any) => {
-        const name = f.type === 'Other' ? (f.customName || 'Other Fee') : f.type;
-        const amount = Number(f.amount || 0);
-        if (amount > 0) {
-          const existing = allAdditionalFees.find((item) => item.name === name);
-          if (existing) existing.amount += amount;
-          else allAdditionalFees.push({ name, amount });
-        }
-      });
-    } else if (Number(link.order?.additional_fee ?? link.order?.additionalFee ?? 0) > 0) {
-      const amount = Number(link.order?.additional_fee ?? link.order?.additionalFee);
-      const existing = allAdditionalFees.find((item) => item.name === 'Additional Surcharge');
-      if (existing) existing.amount += amount;
-      else allAdditionalFees.push({ name: 'Additional Surcharge', amount });
-    }
-  });
-
-  const totalAdditionalFee = allAdditionalFees.reduce((sum, f) => sum + f.amount, 0);
-  const totalDiscount = (invoice.orders || []).reduce(
-    (acc: number, link: any) => {
-      if (isOrderUnavailable(link.order)) return acc;
-      return acc + Number(link.order?.discount ?? 0);
-    },
-    0
-  );
-  const totalProductSubtotal = Math.max(
-    0,
-    totalBill - totalServiceFee - totalShipping - totalAdditionalFee + totalDiscount
-  );
-
-  const depositUsed = Number(invoice.depositAmount || invoice.deposit_amount || 0);
-  const paidDeductibleRefunds = (invoice.refunds || [])
-    .filter(
-      (r: any) =>
-        !r.deleted_at &&
-        r.status === 'PAID' &&
-        ['MANUAL', 'OVERPAYMENT'].includes(String(r.source || '').toUpperCase())
-    )
-    .reduce((sum: number, r: any) => sum + Number(r.amount || 0), 0);
-  const grossPaid = paidAmount + paidDeductibleRefunds;
-  const isDpScheme =
-    invoice.billingModel === 'DP' ||
-    invoice.billing_model === 'DP' ||
-    Number(invoice.dpAmount ?? invoice.dp_amount ?? 0) > 0;
 
   const renderPaidSummary = (paidLabel: string, negative = false) =>
     paidDeductibleRefunds > 0 ? (
